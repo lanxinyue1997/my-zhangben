@@ -58,6 +58,22 @@
     'plain|out': [['spend', '支出', 'coinOut']],
     'plain|in': [['income', '收入', 'coinIn']]
   };
+  // 常用分类下面的小标签：点一下就行，不用打字。自己能加能删（存在 data.subs）
+  var SUBS = {
+    'daily|out|food': ['早餐', '午餐', '晚餐', '外卖', '聚餐', '夜宵'], 'daily|out|bus': ['打车', '地铁', '公交', '高铁', '机票', '骑车'], 'daily|out|shop': ['网购', '超市', '便利店', '数码', '送人'],
+    'daily|out|snack': ['水果', '零食', '饮料'], 'daily|out|veg': ['蔬菜', '肉蛋', '水产', '米面油'], 'daily|out|daily': ['洗护', '清洁', '厨房', '床品'], 'daily|out|service': ['话费', '水电', '宽带', '会员', '快递', '维修', '证件'],
+    'daily|out|beauty': ['衣服', '鞋子', '包', '护肤', '彩妆', '美发', '美甲', '美容'], 'daily|out|game': ['充值', '皮肤', '买游戏'], 'daily|out|fun': ['电影', '唱歌', '演出', '景点', '手作', '彩票'],
+    'daily|out|mahjong': ['朋友局', '家里局', '台费'], 'daily|in|mahjong': ['朋友局', '家里局'], 'daily|out|hongbao': ['家人', '朋友', '群里'], 'daily|in|hongbao': ['家人', '朋友', '群里'], 'daily|out|social': ['请客', '送礼'], 'daily|out|transfer': ['家人', '朋友'],
+    'daily|out|house': ['房租', '房贷', '物业', '中介'], 'daily|out|home': ['家电', '家具', '装饰'], 'daily|out|med': ['看病', '买药', '保健品', '体检', '看牙'], 'daily|out|study': ['课程', '书', '考试', '文具'], 'daily|out|sport': ['健身', '球类', '装备'],
+    'daily|out|trip': ['酒店', '门票', '签证'], 'daily|out|pet': ['口粮', '用品', '看病', '洗澡'], 'daily|out|kid': ['吃的', '用的', '学费'], 'daily|out|car': ['加油', '充电', '停车', '过路费', '保养', '洗车'], 'daily|out|wine': ['烟', '酒'], 'daily|out|insure': ['保险', '手续费', '利息'],
+    'daily|in|salary': ['基本工资', '加班费', '提成'], 'daily|in|bonus': ['年终奖', '奖金', '补贴'], 'daily|in|second': ['数码', '衣物', '账号'],
+    'biz|out|goods': ['首批', '补货'], 'biz|out|ship': ['头程', '尾程', '国内快递'], 'biz|out|platform': ['月租', '佣金', '仓储费']
+  };
+  /** 一个分类里，各个小标签花了多少；没贴标签的归到空名字 */
+  function bySub(list) {
+    var m = {}; list.forEach(function (r) { var k = r.sub || '', x = m[k] || (m[k] = { sub: k, fen: 0, n: 0 }); x.fen += r.amountFen; x.n++; });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return !a.sub - !b.sub || b.fen - a.fen; });
+  }
   CATS['gift|in'] = CATS['gift|out'];
   CATS['invest|out'] = CATS['invest|in'];
   var CAP = { put: 1, share: 1 };
@@ -239,7 +255,7 @@
     q = String(q || '').trim().toLowerCase();
     if (!q) return [];
     return list.filter(function (r) {
-      return [catName(r), r.note, r.who, r.date, (r.amountFen / 100).toFixed(2), fmt(r.amountFen)].join(' ').toLowerCase().indexOf(q) >= 0;
+      return [catName(r), r.sub, r.note, r.who, r.date, (r.amountFen / 100).toFixed(2), fmt(r.amountFen)].join(' ').toLowerCase().indexOf(q) >= 0;
     });
   }
   /** 很可能是同一笔：同一本、同一天、同方向、同金额（两边都写了人名但不一样的不算） */
@@ -261,22 +277,30 @@
   }
 
   // ---------- 黑猫嘴里那句话（看账说话，不联网） ----------
+  // 猫在首页说的话。{n} 是数。手机里给它设过人设的，同名的那句换成人设里的（o.says）
+  var SAY = {
+    empty: '……先记一笔，我看着呢', none: '今天一笔都没记，别装没看见', morning: '早。今天还没花钱，不错', late: '都几点了，还不睡', over: '花得比赚得多。我没说什么',
+    more: '已经比上个月花得多了，嗯', less: '比前一个月省。……还行吧', eat: '吃了 {n} 顿，倒是没亏待自己', lose: '麻将净输 {n}，手气不怎么样嘛', win: '麻将净赢 {n}。行吧，算你厉害',
+    shop: '买了 {n} 回东西。都用上了吗', busy: '今天记了 {n} 笔，还挺认真', left: '剩了一大半。勉强夸你一句', idle: ['继续，我看着呢', '我在，随时记']
+  };
   function quip(o) {
     var out = [], h = o.hour, W = function (id) { return (o.cats[id] || { n: 0, fen: 0 }); };
-    if (!o.total) return '……先记一笔，我看着呢';
-    if (o.isNow && !o.todayN && h >= 20) out.push('今天一笔都没记，别装没看见');
-    if (o.isNow && !o.todayN && h < 11) out.push('早。今天还没花钱，不错');
-    if (o.isNow && h >= 0 && h < 5) out.push('都几点了，还不睡');
-    if (o.inFen && o.outFen > o.inFen) out.push('花得比赚得多。我没说什么');
-    if (o.prevOut && o.isNow && o.outFen > o.prevOut) out.push('已经比上个月花得多了，嗯');
-    if (o.prevOut && !o.isNow && o.outFen < o.prevOut * 0.85) out.push('比前一个月省。……还行吧');
-    if (W('food').n + W('snack').n >= 30) out.push('吃了 ' + (W('food').n + W('snack').n) + ' 顿，倒是没亏待自己');
-    var mj = ((o.catsIn || {}).mahjong || { fen: 0 }).fen - W('mahjong').fen;   // 麻将要输赢相抵再说话，只看输的会冤枉人
-    if (mj <= -20000) out.push('麻将净输 ' + yuan(-mj) + '，手气不怎么样嘛'); else if (mj >= 20000) out.push('麻将净赢 ' + yuan(mj) + '。行吧，算你厉害');
-    if (W('shop').n >= 8) out.push('买了 ' + W('shop').n + ' 回东西。都用上了吗');
-    if (o.todayN >= 5) out.push('今天记了 ' + o.todayN + ' 笔，还挺认真');
-    if (o.inFen && o.outFen && o.outFen < o.inFen * 0.5) out.push('剩了一大半。勉强夸你一句');
-    if (!out.length) out.push('账都对，继续', '我在，随时记');
+    function say(k, n) { [].concat(o.says && o.says[k] || SAY[k]).forEach(function (t) { out.push(String(t).replace('{n}', n === undefined ? '' : n)); }); }
+    if (!o.total) say('empty'); else {
+      if (o.isNow && !o.todayN && h >= 20) say('none');
+      if (o.isNow && !o.todayN && h < 11 && h >= 5) say('morning');
+      if (o.isNow && h >= 0 && h < 5) say('late');
+      if (o.inFen && o.outFen > o.inFen) say('over');
+      if (o.prevOut && o.isNow && o.outFen > o.prevOut) say('more');
+      if (o.prevOut && !o.isNow && o.outFen < o.prevOut * 0.85) say('less');
+      if (W('food').n + W('snack').n >= 30) say('eat', W('food').n + W('snack').n);
+      var mj = ((o.catsIn || {}).mahjong || { fen: 0 }).fen - W('mahjong').fen;   // 麻将要输赢相抵再说话，只看输的会冤枉人
+      if (mj <= -20000) say('lose', yuan(-mj)); else if (mj >= 20000) say('win', yuan(mj));
+      if (W('shop').n >= 8) say('shop', W('shop').n);
+      if (o.todayN >= 5) say('busy', o.todayN);
+      if (o.inFen && o.outFen && o.outFen < o.inFen * 0.5) say('left');
+      if (!out.length || o.says && o.says.idle) say('idle');
+    }
     return out[(o.seed || 0) % out.length];
   }
 
@@ -285,7 +309,7 @@
     pad: pad, ymd: ymd, isDate: isDate, addDays: addDays, shiftMonth: shiftMonth, monthDays: monthDays, weekday: weekday, daysBetween: daysBetween,
     inRange: inRange, lunar: lunar, lunarName: lunarName, rangeName: rangeName, rangeDays: rangeDays, fmt: fmt, yuan: yuan, toFen: toFen, evalAmount: evalAmount, pressKey: pressKey,
     isCap: isCap, pick: pick, byDateDesc: byDateDesc, summary: summary, rank: rank, people: people, products: products, loans: loans, trend: trend,
-    search: search, sameOf: sameOf, csv: csv, quip: quip
+    SUBS: SUBS, bySub: bySub, search: search, sameOf: sameOf, csv: csv, quip: quip
   };
   root.Core = Core;
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

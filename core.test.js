@@ -107,3 +107,9 @@ test('小黑猫说麻将：输赢相抵再说', () => {
   const say = (i, o) => C.quip({ total: 9, cats: { mahjong: { fen: o, n: 1 } }, catsIn: { mahjong: { fen: i, n: 1 } }, hour: 14, outFen: o, inFen: i, todayN: 1 });
   A.doesNotMatch(say(700000, 600000), /手气不怎么样/); A.doesNotMatch(say(0, 600000), /净赢/);
 });
+test('小标签：按花得多的排，没贴的放最后；说话库能换成人设的', () => {
+  const l = [{ amountFen: 100, sub: '外卖' }, { amountFen: 900 }, { amountFen: 300, sub: '聚餐' }, { amountFen: 50, sub: '外卖' }];
+  A.deepEqual(C.bySub(l).map(x => [x.sub, x.fen, x.n]), [['聚餐', 300, 1], ['外卖', 150, 2], ['', 900, 1]]);
+  const all = []; for (const k in C.CATS) C.CATS[k].forEach(c => all.push(k + '|' + c[0])); Object.keys(C.SUBS).forEach(k => { A.ok(all.includes(k), k); A.ok(C.SUBS[k].every(x => x.length <= 6) && new Set(C.SUBS[k]).size === C.SUBS[k].length, k); });
+  const o = { total: 5, hour: 15, cats: { food: { n: 31, fen: 1 } }, isNow: true, todayN: 1, seed: 0 }; A.match(C.quip(o), /吃了 31 顿/); A.equal(C.quip({ ...o, says: { eat: '（看你）{n} 顿' } }), '（看你）31 顿');
+});

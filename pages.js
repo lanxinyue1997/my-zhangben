@@ -45,7 +45,7 @@
     var g = st.range, now = A.today(), isNow = g.t === 'month' && g.ym === now.slice(0, 7), all = S.get().records;
     var prev = g.t === 'month' ? C.summary(C.pick(all, b.id, { t: 'month', ym: C.shiftMonth(g.ym, -1) })).outFen : 0;
     return C.quip({
-      total: all.filter(function (r) { return !r.deleted; }).length, hour: new Date().getHours(), isNow: isNow, cats: sum.cats.out, catsIn: sum.cats.in, inFen: sum.inFen, outFen: sum.outFen, prevOut: prev,
+      total: all.filter(function (r) { return !r.deleted; }).length, hour: new Date().getHours(), isNow: isNow, says: window.AI.says(), cats: sum.cats.out, catsIn: sum.cats.in, inFen: sum.inFen, outFen: sum.outFen, prevOut: prev,
       todayN: C.pick(all, b.id, g).filter(function (r) { return r.date === now; }).length, seed: Number(now.slice(8)) + new Date().getHours() + (V.poke || 0)
     });
   }
@@ -72,9 +72,9 @@
       body += days(list, sum);
     }
     if (!list.length) body = empty(b);
-    el.innerHTML = '<header class="head">' + bar() + head + '</header><div class="body">' + backupCard() + body + '</div>';
+    el.innerHTML = '<header class="head">' + bar() + head + '</header><div class="body">' + window.Tidy.card(b) + backupCard() + body + '</div>';
   };
-  function catBtn(mood) { return '<button class="h-cat" data-act="ai" aria-label="找小砚">' + I.cat(74, mood) + '</button>'; }
+  function catBtn(mood) { return '<button class="h-cat" data-act="ai" aria-label="找' + esc(window.AI.name()) + '">' + I.cat(74, mood) + '</button>'; }
   function empty(b) {
     var has = C.pick(S.get().records, b.id, { t: 'all' }).length, k = b.kind;
     var eg = { daily: '“午饭 32，打车 18”', gift: '“小王结婚随了 600”', invest: '“基金赚了 120”', loan: '“阿玲借了我 500”', biz: '“货款 3000，运费 260”', plain: '“买设备 800”' }[k];
@@ -238,9 +238,14 @@
   }
   function pct(x) { return (x * 100 < 1 && x > 0 ? '不到 1' : Math.round(x * 100)) + '%'; }
   A.on('rank', function (d) { V.rank = d; A.refresh(); });
+  /** 点开一个分类：先看各个小标签花了多少，点一个只看它的 */
   A.on('cat', function (a) {
-    var p = a.split('|'), l = A.records().filter(function (r) { return r.dir === p[0] && r.cat === p[1]; }).sort(C.byDateDesc), c = S.cat(A.book(), p[0], p[1]);
-    A.sheet('<div class="ch-s">' + A.bub(c[2], 32) + '<span><b>' + esc(c[1]) + '</b><small>' + C.rangeName(st.range, A.today()) + ' · ' + l.length + ' 笔</small></span><em>' + money(l.reduce(function (s, r) { return s + r.amountFen; }, 0)) + '</em></div><div class="s-list">' + l.slice(0, 300).map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
+    var p = a.split('|'), all = A.records().filter(function (r) { return r.dir === p[0] && r.cat === p[1]; }).sort(C.byDateDesc), c = S.cat(A.book(), p[0], p[1]), on = p.length > 2, sub = p[2] || '', B = C.bySub(all), tot = all.reduce(function (s, r) { return s + r.amountFen; }, 0);
+    var l = on ? all.filter(function (r) { return (r.sub || '') === sub; }) : all, show = B.length > 1 || B[0] && B[0].sub, top = $('sheet').scrollTop, was = on && !$('mask').hidden;
+    A.sheet('<div class="ch-s">' + A.bub(c[2], 32) + '<span><b>' + esc(c[1]) + '</b><small>' + C.rangeName(st.range, A.today()) + ' · ' + all.length + ' 笔</small></span><em>' + money(tot) + '</em></div>' +
+      (show ? '<div class="subs-b">' + B.map(function (x) { var me = on && x.sub === sub; return '<button data-act="cat" data-arg="' + p[0] + '|' + esc(p[1]) + (me ? '' : '|' + esc(x.sub)) + '" aria-pressed="' + me + '"><span class="sb' + (x.sub ? '' : ' no-s') + '">' + esc(x.sub || '没贴标签') + '</span><span class="track"><i style="width:' + Math.max(2, x.fen / tot * 100) + '%"></i></span><b>' + C.fmt(x.fen) + '</b><small>' + pct(x.fen / tot) + '</small></button>'; }).join('') + '</div>' : '') +
+      '<div class="s-list">' + l.slice(0, 300).map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
+    if (was) $('sheet').scrollTop = top;
   });
   function topCard(list, N, order) {
     var sum = C.summary(list), d = pickDir('top', sum, order), l = list.filter(function (r) { return r.dir === d && !C.isCap(r); }).sort(function (a, b) { return b.amountFen - a.amountFen; }).slice(0, 20);

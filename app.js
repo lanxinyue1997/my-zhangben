@@ -3,7 +3,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 'v2';
+  var VERSION = 'v3';
   var C = window.Core, S = window.Store, I = window.Icons, UI_KEY = 'yanji-ui-v1';
   var $ = function (id) { return document.getElementById(id); };
   var ui = {};
@@ -41,7 +41,7 @@
   }
   /** 一笔账显示成什么：标题（title 是纯文字，head 是带标签的）、备注、钱 */
   function view(r) {
-    var b = S.book(r.book), k = b ? b.kind : 'daily', c = S.catOf(r), t = c[1], sub = r.note || '', head = '<b>' + esc(t) + '</b>';
+    var b = S.book(r.book), k = b ? b.kind : 'daily', c = S.catOf(r), t = c[1], sub = [r.sub, r.note].filter(Boolean).join(' '), head = '<b>' + esc(t) + '</b>' + (r.sub ? '<span class="sb">' + esc(r.sub) + '</span>' : '');
     if (k === 'loan') head = who(r.who) + '<b>' + ({ borrow: '借给我', repay: '我还了', lend: '借走', collect: '还给我' }[r.cat] || esc(t)) + '</b>';
     else if (k === 'gift' && r.who) head = who(r.who) + '<b>' + esc(t) + '</b>';
     else if (k === 'invest' && r.who) head = '<b>' + esc(r.who) + '</b><span class="nt k">' + esc(t) + '</span>';
@@ -102,14 +102,15 @@
     $('askYes').onclick = function () { closeSheet(); fn(); };
   }
 
-  var tTimer = 0, tUndo = null;
+  var tTimer = 0, tUndo = null, tDo = null;
   function toast(text, o) {
-    o = o || {}; var t = $('toast'); tUndo = o.undo || null;
-    t.innerHTML = '<span>' + esc(text) + '</span>' + (tUndo ? '<button data-act="undo">撤销</button>' : ''); t.hidden = false;
+    o = o || {}; var t = $('toast'); tUndo = o.undo || null; tDo = o.act || null;   // act：[按钮上的字, 点了做什么]
+    t.innerHTML = '<span>' + esc(text) + '</span>' + (tDo ? '<button class="do" data-act="tDo">' + esc(tDo[0]) + '</button>' : '') + (tUndo ? '<button data-act="undo">撤销</button>' : ''); t.hidden = false;
     place();
     clearTimeout(tTimer); tTimer = setTimeout(hideToast, o.ms || (tUndo ? 6000 : 2600));
   }
-  function hideToast() { $('toast').hidden = true; tUndo = null; }
+  function hideToast() { $('toast').hidden = true; tUndo = tDo = null; }
+  on('tDo', function () { var f = tDo; hideToast(); if (f) { guard(f[1]); refresh(); } });
   on('undo', function () { var f = tUndo; hideToast(); if (f) { guard(f); refresh(); } });
   on('close', closeSheet);
 

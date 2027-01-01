@@ -10,7 +10,7 @@
     function it(act, icon, name, sub, arg) { return '<button class="row set" data-act="' + act + '"' + (arg ? ' data-arg="' + arg + '"' : '') + '><span class="si">' + I.svg(icon, 22) + '</span><span class="r-m"><b>' + name + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + I.svg('right', 18) + '</button>'; }
     el.innerHTML = '<header class="head mine">' + '<div class="me">' + I.cat(78, 'happy') + '<div><h1>砚记</h1><p>' + (lv.length ? '记了 ' + Object.keys(ds).length + ' 天，' + lv.length + ' 笔' : '还没开始记') + '</p></div></div></header><div class="body">' +
       '<div class="card"><h2>账本<small>点一本可以改名、删掉</small></h2>' + A.bookRows('bookSet') + '</div>' +
-      '<div class="card">' + it('cats', 'grid', '分类', '添加自己的，用不上的藏起来') + it('aiSet', 'cat', '小砚', window.AI.hasKey() ? '已连上 DeepSeek' : '还没连上，连上就能说话记账') + '</div>' +
+      '<div class="card">' + it('cats', 'grid', '分类', '添加自己的，用不上的藏起来') + it('tidy', 'search', '查一查', window.Tidy.findings().length ? window.Tidy.findings().length + ' 笔好像放错了地方' : '找出记错地方的账') + it('aiSet', 'cat', esc(window.AI.name()), window.AI.hasKey() ? '已连上 DeepSeek' : '还没连上，连上就能说话记账') + '</div>' +
       '<div class="card"><h2>数据</h2>' + it('backup', 'export', '存一份备份', last ? '上次 ' + A.dayName(C.ymd(new Date(last))) : '还没存过') + it('restore', 'import', '导入', '备份文件、历史账单都从这里进') + it('csv', 'table', '导出表格', 'Excel、WPS 都能打开') + '</div>' +
       '<p class="foot">砚记 ' + A.VERSION + '　账只存在这部手机里</p></div>';
   };
@@ -75,6 +75,20 @@
     $('ctY').onclick = function () { var n = $('ctN').value.trim(); if (!n) { A.toast('写个名字'); $('ctN').focus(); return; } A.guard(function () { var id = S.addCat(b, dir, n, icon); A.closeSheet(); done(id); }); };
     $('ctN').focus();
   }
+  /** 一个分类的小标签：加一个、删一个。删标签不动以前的账 */
+  function subSheet(b, dir, id, done) {
+    var c = S.cat(b, dir, id), last = '';
+    function draw() {
+      var l = S.subsOf(b, dir, id, true);
+      A.sheet('<div class="ch-s">' + A.bub(c[2], 30) + '<span><b>' + esc(c[1]) + '</b><small>小标签</small></span></div><div class="sx">' + (l.length ? l.map(function (x) { return '<span>' + esc(x) + '<button class="ib s" data-x="' + esc(x) + '" aria-label="删掉' + esc(x) + '">' + I.svg('x', 16) + '</button></span>'; }).join('') : '<p class="hint">还没有，加一个</p>') + '</div>' +
+        '<div class="ad"><input id="sbN" maxlength="6" autocomplete="off" placeholder="最多 6 个字" aria-label="新的小标签"><button class="btn ink" id="sbY">加上</button></div><button class="btn wide" id="sbD">好了</button>', { onClose: function () { if (!stay) done(last); } });
+      var stay = false; $('sheet').querySelector('.sx').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) A.guard(function () { S.delSub(b, dir, id, x.dataset.x); if (last === x.dataset.x) last = ''; stay = true; draw(); }); };
+      $('sbY').onclick = function () { var n = $('sbN').value.trim(); if (!n) { A.toast('写几个字'); $('sbN').focus(); return; } A.guard(function () { last = S.addSub(b, dir, id, n); stay = true; draw(); }); };
+      $('sbN').onkeydown = function (e) { if (e.key === 'Enter' && !e.isComposing) $('sbY').click(); };
+      $('sbD').onclick = function () { A.closeSheet(); };
+    }
+    draw();
+  }
   function guess(name) { var g = GUESS.filter(function (x) { return x[0].test(name); })[0]; return g ? g[1] : 'tag'; }
 
   // ---------- 存备份、导出表格 ----------
@@ -92,8 +106,8 @@
   A.on('csv', function () {
     var l = S.get().records.filter(function (r) { var b = S.book(r.book); return !r.deleted && b && !b.deleted; }).sort(C.byDateDesc);
     if (!l.length) { A.toast('还没有账'); return; }
-    give('砚记-' + A.today() + '.csv', 'text/csv', C.csv([['日期', '账本', '类型', '分类', '金额', '谁/产品', '备注']].concat(l.map(function (r) {
-      var b = S.book(r.book); return [r.date, b.name, C.isCap(r) ? '本金' : C.KINDS[b.kind].dirs[r.dir], S.catOf(r)[1], (r.dir === 'out' ? '-' : '') + (r.amountFen / 100).toFixed(2), r.who || '', r.note || ''];
+    give('砚记-' + A.today() + '.csv', 'text/csv', C.csv([['日期', '账本', '类型', '分类', '小标签', '金额', '谁/产品', '备注']].concat(l.map(function (r) {
+      var b = S.book(r.book); return [r.date, b.name, C.isCap(r) ? '本金' : C.KINDS[b.kind].dirs[r.dir], S.catOf(r)[1], r.sub || '', (r.dir === 'out' ? '-' : '') + (r.amountFen / 100).toFixed(2), r.who || '', r.note || ''];
     }))), function () { A.toast('导出了 ' + l.length + ' 笔'); });
   });
 
@@ -105,17 +119,19 @@
   };
   function look(text) {
     var p = S.parseBackup(text); if (p.error) { A.toast(p.error, { ms: 4500 }); return; }
-    if (!p.count) { A.toast('这个文件里没有账'); return; }
+    if (!p.count && !p.persona) { A.toast('这个文件里没有账'); return; }
+    var per = p.persona && String(p.persona.name || '').trim().slice(0, 6);
+    if (!p.count) { A.ask('换上「' + per + '」？', '黑猫的名字和说话的样子会换掉，账不动。', '换上', function () { window.AI.setPersona(p.persona); A.refresh(); A.toast(per + '来了'); }); return; }
     var fresh = p.count - p.dup;
     A.sheet('<h3>要导入的账</h3><div class="im"><b>' + p.count + '<u>笔</u></b><p>' + p.first.replace(/-/g, '.') + ' 到 ' + p.last.replace(/-/g, '.') + '</p></div>' +
-      '<ul class="im-l">' + p.books.map(function (b) { return '<li>' + esc(b.name) + '<b>' + b.n + ' 笔</b></li>'; }).join('') + (p.dup ? '<li>手机里已经有的<b>' + p.dup + ' 笔，不会重复记</b></li>' : '') + (p.bad ? '<li class="down">看不懂、没收进来的<b>' + p.bad + ' 笔</b></li>' : '') + '</ul>' +
+      '<ul class="im-l">' + p.books.map(function (b) { return '<li>' + esc(b.name) + '<b>' + b.n + ' 笔</b></li>'; }).join('') + (p.dup ? '<li>手机里已经有的<b>' + p.dup + ' 笔，不会重复记</b></li>' : '') + (per ? '<li>黑猫的人设<b>' + esc(per) + '</b></li>' : '') + (p.bad ? '<li class="down">看不懂、没收进来的<b>' + p.bad + ' 笔</b></li>' : '') + '</ul>' +
       '<button class="btn ink wide" id="imY">' + (fresh ? '加进来' + (p.dup ? '（新的 ' + fresh + ' 笔）' : '') : '合并一下') + '</button><button class="btn wide ghost" id="imR">不要手机里现在的，全换成这份</button>');
-    function done(r, t) { A.closeSheet(); A.state.range = null; A.setBook(S.book(A.state.book) ? A.state.book : 'b_daily'); if (!r.empty) { A.state.range = { t: 'all' }; } A.go('list'); A.toast(t, { ms: 4000 }); }
+    function done(r, t) { if (per) window.AI.setPersona(p.persona); A.closeSheet(); A.state.range = null; A.setBook(S.book(A.state.book) ? A.state.book : 'b_daily'); if (!r.empty) { A.state.range = { t: 'all' }; } A.go('list'); A.toast(t, { ms: 4000 }); }
     $('imY').onclick = function () { A.guard(function () { var r = S.importBackup(p.data, 'merge'); done(r, r.added || r.updated ? '加进来 ' + r.added + ' 笔' + (r.updated ? '，更新 ' + r.updated + ' 笔' : '') : '都已经有了，没有新的'); }); };
     $('imR').onclick = function () {
       var n = S.get().records.filter(function (r) { return !r.deleted; }).length;
       A.ask('全换成这份？', n ? '手机里现在的 ' + n + ' 笔会没有，不能撤销。拿不准就先存一份备份。' : '手机里现在没有账，可以放心换。', '全换', function () { A.guard(function () { done(S.importBackup(p.data, 'replace'), '换好了'); }); }, true);
     };
   }
-  window.Mine = { catSheet: catSheet, guess: guess, look: look };
+  window.Mine = { catSheet: catSheet, subSheet: subSheet, guess: guess, look: look };
 })();

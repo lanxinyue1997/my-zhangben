@@ -16,6 +16,8 @@
       books: C.FIRST_BOOKS.map(function (b, i) { return { id: b.id, name: b.name, kind: b.kind, ts: 0, order: i }; }),
       cats: [],        // 自己加的分类 { id, scope, dir, name, icon, hidden }
       hidden: {},      // 藏起来的自带分类 { 'daily|out|pet': 1 }
+      subs: {},        // 改过的小标签 { 'daily|out|food': ['早餐', …] }；没改过的用自带的
+      seen: {},        // 查一查里点过「不用」的 { 记录编号: 1 }
       records: [], settings: {}, lastBackupTs: null, errors: []
     };
   }
@@ -30,13 +32,16 @@
   function upgrade(d) {
     if (!Array.isArray(d.cats)) d.cats = [];
     if (!d.hidden) d.hidden = {};
+    if (!d.subs) d.subs = {};
+    if (!d.seen) d.seen = {};
     if (!d.settings) d.settings = {};
     if (!Array.isArray(d.errors)) d.errors = [];
     if (!d.device) d.device = uid('d_');
     if (!d.books.some(function (b) { return !b.deleted; })) d.books = d.books.concat(defaults().books.filter(function (b) { return !d.books.some(function (x) { return x.id === b.id; }); }));
     if (!d.books.some(function (b) { return !b.deleted; })) d.books[0].deleted = false;
   }
-  function save() { LS.setItem(KEY, JSON.stringify(data)); }   // 存不下会抛错，由页面提示
+  var rev = 0;   // 存一次加一：查账结果不用每次重算
+  function save() { rev++; LS.setItem(KEY, JSON.stringify(data)); }   // 存不下会抛错，由页面提示
 
   // ---------- 记录 ----------
   function find(id) { return data.records.find(function (r) { return r.id === id; }) || null; }
@@ -44,6 +49,7 @@
     var now = Date.now();
     var out = list.map(function (x, i) {
       var r = { id: uid('r_'), ts: now + i, book: x.book, dir: x.dir, cat: x.cat, amountFen: x.amountFen, date: x.date };
+      if (x.sub) r.sub = x.sub;
       if (x.note) r.note = x.note;
       if (x.who) r.who = x.who;
       if (x.via) r.via = x.via;
@@ -127,6 +133,21 @@
     return c ? !!c.hidden : !!data.hidden[scopeOf(b) + '|' + dir + '|' + id];
   }
 
+  // ---------- 小标签 ----------
+  function subOk(b) { return !!b && (b.kind === 'daily' || b.kind === 'plain' || b.kind === 'biz'); }   // 礼金、借还、投资看的是人和产品，不用再分
+  function subKey(b, dir, id) { return scopeOf(b) + '|' + dir + '|' + id; }
+  /** 一个分类的小标签，用得多的排前面 */
+  function subsOf(b, dir, id, raw) {
+    if (!subOk(b)) return [];
+    var k = subKey(b, dir, id), l = (data.subs[k] || C.SUBS[k] || []).slice(), n = {}; if (raw) return l;
+    data.records.forEach(function (r) { if (r.sub && !r.deleted && r.cat === id && r.dir === dir) { var q = book(r.book); if (q && scopeOf(q) === scopeOf(b)) n[r.sub] = (n[r.sub] || 0) + 1; } });
+    return l.map(function (x, i) { return [x, i]; }).sort(function (x, y) { return (n[y[0]] || 0) - (n[x[0]] || 0) || x[1] - y[1]; }).map(function (x) { return x[0]; });
+  }
+  function setSubs(b, dir, id, l) { var o = data.subs; data.subs = Object.assign({}, o); data.subs[subKey(b, dir, id)] = l; commit(function () { data.subs = o; }); }
+  function addSub(b, dir, id, name) { name = String(name).trim().slice(0, 6); if (!name || !subOk(b)) return ''; var l = subsOf(b, dir, id, true); if (l.indexOf(name) < 0) setSubs(b, dir, id, l.concat(name)); return name; }
+  function delSub(b, dir, id, name) { setSubs(b, dir, id, subsOf(b, dir, id, true).filter(function (x) { return x !== name; })); }
+  function see(ids, off) { [].concat(ids).forEach(function (i) { if (off) delete data.seen[i]; else data.seen[i] = 1; }); save(); }
+
   // ---------- 备份 ----------
   function exportText() { return JSON.stringify(data); }
   function markBackup() { data.lastBackupTs = Date.now(); save(); }
@@ -144,8 +165,9 @@
     d.records = ok;
     d.books = d.books.filter(function (b) { return b && typeof b.id === 'string' && b.name && C.KINDS[b.kind]; });
     d.cats = (d.cats || []).filter(function (c) { return c && typeof c.id === 'string' && c.name && c.scope; });
+    var per = d.persona && typeof d.persona === 'object' ? d.persona : null; delete d.persona;   // 小砚的人设跟着文件来，不和账存在一起
     return {
-      data: d, count: lv.length, bad: bad, first: ds[0] || null, last: ds[ds.length - 1] || null,
+      persona: per, data: d, count: lv.length, bad: bad, first: ds[0] || null, last: ds[ds.length - 1] || null,
       dup: lv.filter(function (r) { return find(r.id); }).length,
       books: d.books.filter(function (b) { return byBook[b.id]; }).map(function (b) { return { name: b.name, n: byBook[b.id] }; })
     };
@@ -170,7 +192,7 @@
       return { added: d.records.length, updated: 0 };
     }
     var m = mergeList(data.records, d.records), next = Object.assign({}, data, {
-      records: m.list, books: mergeList(data.books, d.books).list, cats: mergeList(data.cats, d.cats).list, hidden: Object.assign({}, d.hidden, data.hidden)
+      records: m.list, books: mergeList(data.books, d.books).list, cats: mergeList(data.cats, d.cats).list, hidden: Object.assign({}, d.hidden, data.hidden), subs: Object.assign({}, d.subs, data.subs), seen: Object.assign({}, d.seen, data.seen)
     });
     // 文件里的账记在一本这边删掉了的账本里：把那本找回来，不然看不见
     next.books.forEach(function (b) { if (b.deleted && d.records.some(function (r) { return r.book === b.id && !r.deleted; })) delete b.deleted; });
@@ -185,6 +207,7 @@
     KEY: KEY, load: load, save: save, get: function () { return data; }, uid: uid, find: find, add: add, addMany: addMany, update: update, remove: remove, restore: restore,
     books: books, book: book, bookOfKind: bookOfKind, addBook: addBook, updateBook: updateBook, scopeOf: scopeOf, sharedDirs: sharedDirs,
     catsOf: catsOf, cat: cat, catOf: catOf, addCat: addCat, hideCat: hideCat, isHidden: isHidden,
+    rev: function () { return rev; }, subOk: subOk, subsOf: subsOf, addSub: addSub, delSub: delSub, see: see,
     exportText: exportText, markBackup: markBackup, parseBackup: parseBackup, importBackup: importBackup, logError: logError, setting: setting
   };
   root.Store = Store;
