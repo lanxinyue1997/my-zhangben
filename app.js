@@ -1,0 +1,180 @@
+/*
+ * app.js —— 外壳：底部导航、弹层、提示条、返回键、新版本提示，和各页共用的小工具
+ */
+(function () {
+  'use strict';
+  var VERSION = 'v1';
+  var C = window.Core, S = window.Store, I = window.Icons, UI_KEY = 'yanji-ui-v1';
+  var $ = function (id) { return document.getElementById(id); };
+  var ui = {};
+  try { ui = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch (e) { ui = {}; }
+  var state = { page: 'list', book: ui.book || 'b_daily', range: null, today: C.ymd(new Date()) };
+  var acts = {}, pages = {};
+
+  function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function saveUi() { ui.book = state.book; try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* 记不住上次看哪本，不要紧 */ } }
+  function on(name, fn) { acts[name] = fn; }
+  function today() { return C.ymd(new Date()); }
+
+  // ---------- 账本和时间段 ----------
+  function book() { var b = S.book(state.book); if (!b || b.deleted) { b = S.books()[0]; state.book = b.id; } return b; }
+  function defRange(b) { return C.KINDS[b.kind].range === 'all' ? { t: 'all' } : { t: 'month', ym: today().slice(0, 7) }; }
+  function setBook(id) { state.book = id; state.range = defRange(book()); saveUi(); }
+  function records(g) { return C.pick(S.get().records, book().id, g || state.range); }
+
+  // ---------- 显示 ----------
+  function money(fen, sign) { return (fen < 0 ? '-' : sign && fen > 0 ? '+' : '') + '<i>¥</i>' + C.fmt(fen); }
+  function bub(icon, size) { return '<span class="bub">' + I.color(icon, size || 26) + '</span>'; }
+  function dayName(date) {
+    var t = today(), n = C.daysBetween(date, t), head = (date.slice(0, 4) === t.slice(0, 4) ? '' : date.slice(0, 4) + '年') + Number(date.slice(5, 7)) + '月' + Number(date.slice(8)) + '日';
+    return head + (n === 0 ? ' 今天' : n === 1 ? ' 昨天' : ' 周' + C.weekday(date));
+  }
+  /** 一笔账显示成什么：标题、小字、钱 */
+  function view(r) {
+    var b = S.book(r.book), k = b ? b.kind : 'daily', c = S.catOf(r), t = c[1], sub = r.note || '';
+    if (k === 'loan') t = { borrow: '借了 ' + (r.who || '别人') + ' 的钱', repay: '还了 ' + (r.who || '别人') + ' 的钱', lend: (r.who || '别人') + ' 借了我的钱', collect: (r.who || '别人') + ' 还了我的钱' }[r.cat] || t;
+    else if (k === 'gift') { t = r.who || c[1]; sub = (r.who ? c[1] : '') + (r.note ? (r.who ? ' · ' : '') + r.note : ''); }
+    else if (k === 'invest' && r.who) { t = r.who; sub = c[1] + (r.note ? ' · ' + r.note : ''); }
+    var good = k === 'invest' || k === 'biz' ? r.dir === 'in' : r.dir === 'in';
+    return { icon: c[2], title: t, sub: sub, sign: r.dir === 'in' ? '+' : '-', cls: k === 'invest' ? (r.dir === 'in' ? 'up' : 'down') : good ? 'up' : '' };
+  }
+  function row(r, o) {
+    var v = view(r);
+    return '<button class="row" data-act="edit" data-arg="' + esc(r.id) + '">' + bub(v.icon) + '<span class="r-m"><b>' + esc(v.title) + '</b>' + (v.sub ? '<small>' + esc(v.sub) + '</small>' : '') +
+      (o && o.meta ? '<small>' + esc(o.meta(r)) + '</small>' : '') + '</span><span class="r-a ' + v.cls + '">' + v.sign + C.fmt(r.amountFen) + '</span></button>';
+  }
+  function seg(act, cur, items, cls) {
+    return '<div class="seg ' + (cls || '') + '" role="tablist">' + items.map(function (x) {
+      return '<button role="tab" data-act="' + act + '" data-arg="' + x[0] + '" aria-selected="' + (x[0] === cur) + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+  }
+
+  // ---------- 弹层和返回键：手机按「返回」先关最上面那层 ----------
+  var layers = [];
+  function layer(close) { layers.push(close); if (!(history.state && history.state.l)) history.pushState({ l: 1 }, ''); }
+  function unlayer(close) { var i = layers.lastIndexOf(close); if (i >= 0) layers.splice(i, 1); }
+  window.addEventListener('popstate', function () {
+    var f = layers.pop(); if (!f) return;
+    f(); if (layers.length) history.pushState({ l: 1 }, '');
+  });
+
+  var sheetDone = null;
+  function sheet(html, o) {
+    var m = $('mask'), s = $('sheet'), fresh = m.hidden;
+    if (!fresh && sheetDone) { var d = sheetDone; sheetDone = null; d(); }
+    s.innerHTML = '<div class="grab"></div>' + html; s.className = 'sheet' + (o && o.tall ? ' tall' : ''); s.scrollTop = 0;
+    sheetDone = o && o.onClose || null;
+    m.hidden = false; document.body.classList.add('lock'); place();
+    if (fresh) { layer(closeSheet); s.focus({ preventScroll: true }); }
+  }
+  function closeSheet() {
+    if ($('mask').hidden) return;
+    $('mask').hidden = true; $('sheet').innerHTML = ''; unlayer(closeSheet); unlock();
+    var d = sheetDone; sheetDone = null; if (d) d();
+  }
+  function bare() { return !document.querySelector('.full') && $('mask').hidden; }
+  function unlock() { if (bare()) document.body.classList.remove('lock'); place(); }
+  /** 提示条：平时在底栏上面；有弹层时挪到顶上，不挡弹层里的东西 */
+  function place() { $('toast').classList.toggle('low', bare()); }
+  /** 整屏的层（记一笔、AI、搜索） */
+  function full(id, label, close) {
+    var e = document.createElement('div'); e.className = 'full'; e.id = id; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-label', label);
+    document.body.insertBefore(e, $('mask')); document.body.classList.add('lock'); hideToast(); layer(close);
+    return e;
+  }
+  function closeFull(id, close) { var e = $(id); if (!e) return; e.remove(); unlayer(close); unlock(); refresh(); }
+  function ask(title, text, yes, fn, danger) {
+    sheet('<h3>' + esc(title) + '</h3><p class="s-p">' + esc(text) + '</p><div class="two"><button class="btn" data-act="close">先不要</button><button class="btn ' + (danger ? 'red' : 'ink') + '" id="askYes">' + esc(yes) + '</button></div>');
+    $('askYes').onclick = function () { closeSheet(); fn(); };
+  }
+
+  var tTimer = 0, tUndo = null;
+  function toast(text, o) {
+    o = o || {}; var t = $('toast'); tUndo = o.undo || null;
+    t.innerHTML = '<span>' + esc(text) + '</span>' + (tUndo ? '<button data-act="undo">撤销</button>' : ''); t.hidden = false;
+    place();
+    clearTimeout(tTimer); tTimer = setTimeout(hideToast, o.ms || (tUndo ? 6000 : 2600));
+  }
+  function hideToast() { $('toast').hidden = true; tUndo = null; }
+  on('undo', function () { var f = tUndo; hideToast(); if (f) { guard(f); refresh(); } });
+  on('close', closeSheet);
+
+  /** 存不下、出错时说人话，不让页面卡住 */
+  function guard(fn) {
+    try { return fn(); } catch (e) {
+      var full = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message));
+      toast(full ? '手机给网页的地方存满了，这次没记上。先去「我的」存一份备份' : '出了点问题，这次没成：' + (e && e.message || ''), { ms: 6000 });
+      if (!full) S.logError({ ts: Date.now(), ver: VERSION, msg: String(e && e.message).slice(0, 200), where: String(e && e.stack || '').slice(0, 300) });
+      return undefined;
+    }
+  }
+  window.addEventListener('error', function (e) { S.logError({ ts: Date.now(), ver: VERSION, msg: String(e.message).slice(0, 200), where: (e.filename || '').split('/').pop() + ':' + e.lineno }); });
+
+  // ---------- 翻页 ----------
+  var TABS = [['list', 'list', '明细'], ['ai', 'spark', 'AI 记'], ['add', 'plus', '记一笔'], ['stat', 'chart', '统计'], ['mine', 'cat', '我的']];
+  function tabbar() {
+    $('tabbar').innerHTML = TABS.map(function (t) {
+      if (t[0] === 'add') return '<button class="t-add" data-act="add" aria-label="记一笔"><span>' + I.svg('plus', 30, 2.4) + '</span></button>';
+      return '<button data-act="' + (t[0] === 'ai' ? 'ai' : 'page') + '" data-arg="' + (t[0] === 'ai' ? '' : t[0]) + '"' + (t[0] === state.page ? ' aria-current="page"' : '') + '>' + I.svg(t[1], 24) + t[2] + '</button>';
+    }).join('');
+  }
+  function go(p) {
+    var same = p === state.page; state.page = p;
+    ['list', 'stat', 'mine'].forEach(function (x) { $('page-' + x).hidden = x !== p; });
+    tabbar(); refresh(); if (!same || p) window.scrollTo(0, 0);
+  }
+  function refresh() {
+    var t = today();
+    if (state.today !== t) {   // 跨过零点、跨月：还停在「本月」的跟着换
+      if (state.range && state.range.t === 'month' && state.range.ym === state.today.slice(0, 7)) state.range = { t: 'month', ym: t.slice(0, 7) };
+      state.today = t;
+    }
+    book(); if (!state.range) state.range = defRange(book());
+    pages[state.page]($('page-' + state.page));
+  }
+  on('page', go);
+  on('add', function () { window.Entry.open(); });
+  on('edit', function (id) { var r = S.find(id); if (r && !r.deleted) window.Entry.open({ edit: r }); });
+  on('ai', function (q) { window.AI.open(q ? { ask: q } : null); });
+
+  function run(name, arg) { if (acts[name]) guard(function () { acts[name](arg); }); }
+  document.addEventListener('click', function (e) {
+    if (e.target === $('mask')) { closeSheet(); return; }
+    var b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+    var f = acts[b.dataset.act]; if (f) guard(function () { f(b.dataset.arg, b, e); });
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && today() !== state.today) refresh(); });
+
+  // ---------- 新版本：后台下好了，底部提示一句，点了才换 ----------
+  function update() {
+    if (!('serviceWorker' in navigator) || !/^https?:/.test(location.protocol)) return;
+    var want = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (want) location.reload(); });
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      if (!reg) return;
+      function show() {
+        if (!reg.waiting || !navigator.serviceWorker.controller || $('upd')) return;
+        var d = document.createElement('div'); d.className = 'upd'; d.id = 'upd';
+        d.innerHTML = I.cat(38, 'happy') + '<span><b>有新版本了</b><small>账都还在，点一下就换上</small></span><button class="btn ink">刷新</button>';
+        d.querySelector('button').onclick = function () { want = true; if (reg.waiting) reg.waiting.postMessage('skip'); else location.reload(); };
+        document.body.appendChild(d);
+      }
+      show();
+      reg.addEventListener('updatefound', function () { var w = reg.installing; if (w) w.addEventListener('statechange', function () { if (w.state === 'installed') show(); }); });
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+    }, function () { /* 装不上离线功能，照样能用 */ });
+  }
+
+  function start() {
+    S.load(); state.range = defRange(book());
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
+    go('list'); update();
+    window.AI.shared();   // 从相册、微信「分享」进来的图和字
+  }
+
+  window.App = {
+    VERSION: VERSION, $: $, esc: esc, on: on, run: run, state: state, ui: ui, saveUi: saveUi, pages: pages, today: today, book: book, setBook: setBook, records: records, defRange: defRange,
+    money: money, bub: bub, dayName: dayName, view: view, row: row, seg: seg, sheet: sheet, closeSheet: closeSheet, full: full, closeFull: closeFull, ask: ask,
+    toast: toast, hideToast: hideToast, guard: guard, go: go, refresh: refresh, start: start
+  };
+})();
