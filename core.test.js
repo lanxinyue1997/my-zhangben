@@ -102,3 +102,8 @@ test('借还：还了多少从上次两清以后算起', () => {
   p = C.loans([r('lend', 100, '2026-01-01'), r('collect', 100, '2026-01-05'), r('lend', 300, '2026-02-01')]).owed[0]; A.deepEqual([p.fen, p.base, p.back], [30000, 30000, 0]);
   p = C.loans([r('lend', 100, '2026-01-01'), r('borrow', 400, '2026-01-05'), r('repay', 50, '2026-02-01')]).owe[0]; A.deepEqual([p.fen, p.base, p.back], [-25000, 30000, 5000]);
 });
+
+test('小黑猫说麻将：输赢相抵再说', () => {
+  const say = (i, o) => C.quip({ total: 9, cats: { mahjong: { fen: o, n: 1 } }, catsIn: { mahjong: { fen: i, n: 1 } }, hour: 14, outFen: o, inFen: i, todayN: 1 });
+  A.doesNotMatch(say(700000, 600000), /手气不怎么样/); A.doesNotMatch(say(0, 600000), /净赢/);
+});

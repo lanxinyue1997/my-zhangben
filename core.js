@@ -271,7 +271,8 @@
     if (o.prevOut && o.isNow && o.outFen > o.prevOut) out.push('已经比上个月花得多了，嗯');
     if (o.prevOut && !o.isNow && o.outFen < o.prevOut * 0.85) out.push('比前一个月省。……还行吧');
     if (W('food').n + W('snack').n >= 30) out.push('吃了 ' + (W('food').n + W('snack').n) + ' 顿，倒是没亏待自己');
-    if (W('mahjong').fen >= 20000) out.push('麻将 ' + yuan(W('mahjong').fen) + '，手气不怎么样嘛');
+    var mj = ((o.catsIn || {}).mahjong || { fen: 0 }).fen - W('mahjong').fen;   // 麻将要输赢相抵再说话，只看输的会冤枉人
+    if (mj <= -20000) out.push('麻将净输 ' + yuan(-mj) + '，手气不怎么样嘛'); else if (mj >= 20000) out.push('麻将净赢 ' + yuan(mj) + '。行吧，算你厉害');
     if (W('shop').n >= 8) out.push('买了 ' + W('shop').n + ' 回东西。都用上了吗');
     if (o.todayN >= 5) out.push('今天记了 ' + o.todayN + ' 笔，还挺认真');
     if (o.inFen && o.outFen && o.outFen < o.inFen * 0.5) out.push('剩了一大半。勉强夸你一句');

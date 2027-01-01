@@ -45,7 +45,7 @@
     var g = st.range, now = A.today(), isNow = g.t === 'month' && g.ym === now.slice(0, 7), all = S.get().records;
     var prev = g.t === 'month' ? C.summary(C.pick(all, b.id, { t: 'month', ym: C.shiftMonth(g.ym, -1) })).outFen : 0;
     return C.quip({
-      total: all.filter(function (r) { return !r.deleted; }).length, hour: new Date().getHours(), isNow: isNow, cats: sum.cats.out, inFen: sum.inFen, outFen: sum.outFen, prevOut: prev,
+      total: all.filter(function (r) { return !r.deleted; }).length, hour: new Date().getHours(), isNow: isNow, cats: sum.cats.out, catsIn: sum.cats.in, inFen: sum.inFen, outFen: sum.outFen, prevOut: prev,
       todayN: C.pick(all, b.id, g).filter(function (r) { return r.date === now; }).length, seed: Number(now.slice(8)) + new Date().getHours() + (V.poke || 0)
     });
   }
@@ -59,7 +59,7 @@
     if (k === 'loan') {
       var all = A.records({ t: 'all' }).sort(C.byDateDesc), L = C.loans(all);
       head = '<div class="hero"><div class="h-l"><div class="h-lbl">别人还欠我</div><div class="h-num">' + money(L.owedFen) + '</div></div>' + catBtn('side') + '</div>' +
-        '<div class="h-stats two">' + cell('我还欠别人', money(L.oweFen)) + cell('没清的', (L.owed.length + L.owe.length) + '<u>人</u>') + '</div>' + (L.owedFen + L.oweFen ? '<div class="tug" role="img" aria-label="别人欠我的和我欠别人的，谁长谁多"><i style="flex:' + Math.max(L.owedFen, (L.owedFen + L.oweFen) * 0.03) + '"></i><i style="flex:' + Math.max(L.oweFen, (L.owedFen + L.oweFen) * 0.03) + '"></i></div>' : '');
+        '<div class="h-stats two">' + cell('我还欠别人', money(L.oweFen)) + cell('没清的', (L.owed.length + L.owe.length) + '<u>人</u>') + '</div>' + (L.owedFen + L.oweFen ? '<div class="tug" role="img" aria-label="别人欠我的和我欠别人的，谁长谁多">' + (L.owedFen ? '<i class="wo" style="flex:' + Math.max(L.owedFen, L.oweFen * 0.03) + '"></i>' : '') + (L.oweFen ? '<i style="flex:' + Math.max(L.oweFen, L.owedFen * 0.03) + '"></i>' : '') + '</div>' : '');
       body = loanCards(L) + days(all);
       list = all;
     } else {
