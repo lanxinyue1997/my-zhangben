@@ -161,7 +161,7 @@
   // ---------- 聊天页 ----------
   function close() { setup = false; waiting = null; A.closeFull('ai', close); }
   function open(o) {
-    if (!$('ai')) { A.closeSheet(); A.full('ai', '小砚', close); draw(); }
+    if (!$('ai')) { A.closeSheet(); A.skin('', A.full('ai', '小砚', close)); draw(); }
     if (o && (o.ask || o.files || o.text)) {
       if (!hasKey() || setup) { waiting = o; A.toast('先连上，连上了接着弄'); return; }
       begin(o);
@@ -212,7 +212,7 @@
   function card(id, i) {
     var r = S.find(id); if (!r) return '';
     var v = A.view(r), b = S.book(r.book);
-    return '<div class="rc' + (r.deleted ? ' gone' : '') + '">' + A.bub(v.icon, 24) + '<button class="r-m" data-act="edit" data-arg="' + id + '"' + (r.deleted ? ' disabled' : '') + '><b>' + esc(v.title) + '</b><small>' + esc([v.sub, A.dayName(r.date), b && b.name].filter(Boolean).join(' · ')) + '</small></button><span class="r-a ' + v.cls + '">' + v.sign + C.fmt(r.amountFen) + '</span>' +
+    return '<div class="rc' + (r.deleted ? ' gone' : '') + '">' + A.bub(v.icon, 24) + '<button class="r-m" data-act="edit" data-arg="' + id + '"' + (r.deleted ? ' disabled' : '') + '><span class="r-h">' + v.head + (v.note ? '<span class="nt">' + esc(v.note) + '</span>' : '') + '</span><small>' + esc([A.dayName(r.date), b && b.name].filter(Boolean).join(' · ')) + '</small></button><span class="r-a ' + v.cls + '">' + v.sign + C.fmt(r.amountFen) + '</span>' +
       '<button class="ib s" data-act="' + (r.deleted ? 'aiBack' : 'aiDel') + '" data-arg="' + id + '" aria-label="' + (r.deleted ? '找回来' : '删掉') + '">' + I.svg(r.deleted ? 'undo' : 'x', 17, 2.2) + '</button></div>';
   }
   function cards(m, i) {

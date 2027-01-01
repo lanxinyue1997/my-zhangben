@@ -117,6 +117,18 @@
     var s = size || 26;
     return '<svg class="cic" width="' + s + '" height="' + s + '" viewBox="0 0 48 48" aria-hidden="true">' + (C[name] || C.dots) + '</svg>';
   }
+  /** 图标后面那个浅色圆底：从图标自己身上最鲜的颜色兑白，一类一个颜色，扫一眼就认得 */
+  var TINT = {};
+  function tint(name) {
+    if (TINT[name]) return TINT[name];
+    var best = null, top = 0;
+    (String(C[name] || C.dots).match(/#[0-9a-fA-F]{6}/g) || []).forEach(function (h, i) {
+      var c = [1, 3, 5].map(function (k) { return parseInt(h.slice(k, k + 2), 16); }), mx = Math.max.apply(null, c), mn = Math.min.apply(null, c), v = (mx - mn) / (mx || 1) * (mx > 90 ? 1 : 0.7) - i * 0.03;
+      if (v > top) { top = v; best = c; }
+    });
+    best = top > 0.25 ? best : [120, 130, 140];
+    return (TINT[name] = 'rgb(' + best.map(function (x) { return Math.round(255 - (255 - x) * 0.14); }).join(',') + ')');
+  }
   var n = 0;
   /** mood：side（斜着眼看你，平时）/ happy（眯眼笑）/ busy（低头算账）/ sleep（打盹） */
   function cat(size, mood) {
@@ -135,6 +147,6 @@
       '<path d="M24 58l-9-1.500M24 62l-8 2M72 58l9-1.500M72 62l8 2" stroke="#8c97a3" stroke-width="1.300" stroke-linecap="round"/>' +
       '<path d="M41 74c3 4 11 4 14 0l-7 7z" fill="#d0503f"/><circle cx="48" cy="79" r="3" fill="#ffe08a"/></g></svg>';
   }
-  root.Icons = { svg: svg, color: color, cat: cat, POOL: POOL, has: function (k) { return !!C[k]; } };
+  root.Icons = { svg: svg, color: color, tint: tint, cat: cat, POOL: POOL, has: function (k) { return !!C[k]; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Icons;
 })(typeof window !== 'undefined' ? window : globalThis);

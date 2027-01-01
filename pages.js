@@ -1,5 +1,5 @@
 /*
- * pages.js —— 「明细」和「统计」两页，还有换账本、选月份、按人看、搜索
+ * pages.js —— 「明细」和「统计」两页，还有换账本、按人看、搜索
  */
 (function () {
   'use strict';
@@ -8,21 +8,11 @@
   var V = { trend: 'out', rank: 'out', top: 'out', sel: null };
 
   // ---------- 红底以外的那块墨色顶栏：账本、时间段、大数字 ----------
-  function bar(extra) {
+  function bar() {
     var b = A.book();
-    return '<div class="bar"><button class="pill" data-act="books" aria-label="换账本，现在是' + esc(b.name) + '">' + I.color(C.KINDS[b.kind].icon, 20) + '<b>' + esc(b.name) + '</b>' + I.svg('down', 16, 2.4) + '</button><span class="sp"></span>' + (extra || '') +
+    return '<div class="bar"><button class="pill" data-act="books" aria-label="换账本，现在是' + esc(b.name) + '">' + I.color(C.KINDS[b.kind].icon, 20) + '<b>' + esc(b.name) + '</b>' + I.svg('down', 16, 2.4) + '</button><span class="sp"></span>' + (b.kind === 'loan' ? '<button class="ib" data-act="cal" aria-label="看日历">' + I.svg('cal', 23) + '</button>' : '') +
       '<button class="ib" data-act="search" aria-label="搜索">' + I.svg('search', 22) + '</button></div>';
   }
-  function segs() {
-    var g = st.range, m = A.today().slice(0, 7), cur = g.t === 'all' ? 'all' : g.t === 'year' ? (g.y === m.slice(0, 4) ? 'year' : '') : g.ym === m ? 'now' : g.ym === C.shiftMonth(m, -1) ? 'last' : '';
-    return A.seg('range', cur, [['now', '本月'], ['last', '上月'], ['year', '全年'], ['all', '全部']]);
-  }
-  A.on('range', function (k) {
-    var m = A.today().slice(0, 7); V.sel = null;
-    st.range = k === 'all' ? { t: 'all' } : k === 'year' ? { t: 'year', y: m.slice(0, 4) } : { t: 'month', ym: k === 'last' ? C.shiftMonth(m, -1) : m };
-    A.refresh();
-  });
-  function label(word) { return '<button class="h-lbl" data-act="months">' + C.rangeName(st.range, A.today()) + word + I.svg('down', 15, 2.4) + '</button>'; }
   function cell(name, html) { return '<div><small>' + name + '</small><b>' + html + '</b></div>'; }
 
   /** 每种账本顶上放什么：[大数字的名字, 大数字, 下面几个小数] */
@@ -34,6 +24,21 @@
     var days = C.rangeDays(st.range, A.today(), firstDate());
     return ['支出', money(sum.outFen), [cell('收入', money(sum.inFen)), cell('结余', money(sum.net)), cell('日均支出', money(days ? Math.round(sum.outFen / days) : 0))]];
   }
+  /** 每天一颗月亮：花得越多越大。点一颗，跳到那一天（看一年时是那个月） */
+  function moons(b, sum) {
+    var g = st.range; if (g.t === 'all' || (b.kind !== 'daily' && b.kind !== 'plain') || !sum.outFen) return '';
+    var T = C.trend(sum, g, A.today()); if (T.length > 31) return ''; var mx = Math.max.apply(null, T.map(function (x) { return x.out; })), W = 330, H = 46, w = W / T.length, R = Math.min(w * 0.72, 11), byDay = T[0].k.length === 10, now = byDay ? A.today() : A.today().slice(0, 7), s = '';
+    T.forEach(function (x, i) {
+      var cx = w * (i + 0.5), r = x.out ? Math.max(1.8, Math.sqrt(x.out / mx) * R) : 1, lb = T.length < 13 || i === 0 || i === T.length - 1 || T.length - i > 2 && i > 1 && (i + 1) % 5 === 0;
+      s += '<g' + (x.out || x.in ? ' data-act="jump" data-arg="' + x.k + '"' : '') + '><rect x="' + w * i + '" y="0" width="' + w + '" height="' + H + '" fill="transparent"/><circle cx="' + cx + '" cy="17" r="' + r + '" class="' + (!x.out ? 'z' : x.out === mx ? 'm' : '') + '"/>' + (x.k === now ? '<circle cx="' + cx + '" cy="17" r="' + (r + 2.5) + '" class="t"/>' : '') +
+        (lb ? '<text x="' + cx + '" y="42" text-anchor="middle">' + (byDay ? x.label : Number(x.k.slice(5)) + '月') + '</text>' : '') + '</g>';
+    });
+    return '<svg class="moons" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (byDay ? '每天' : '每月') + '花多少，越大的花得越多">' + s + '</svg>';
+  }
+  A.on('jump', function (k) {
+    if (k.length === 7) { A.run('month', k); return; }
+    var e = $('d' + k); if (e) { e.scrollIntoView({ block: 'center' }); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); }
+  });
   function firstDate() { return C.summary(A.records({ t: 'all' })).first; }
 
   function quip(b, sum) {
@@ -54,13 +59,13 @@
     if (k === 'loan') {
       var all = A.records({ t: 'all' }).sort(C.byDateDesc), L = C.loans(all);
       head = '<div class="hero"><div class="h-l"><div class="h-lbl">别人还欠我</div><div class="h-num">' + money(L.owedFen) + '</div></div>' + catBtn('side') + '</div>' +
-        '<div class="h-stats two">' + cell('我还欠别人', money(L.oweFen)) + cell('没清的', (L.owed.length + L.owe.length) + '<u>人</u>') + '</div>';
+        '<div class="h-stats two">' + cell('我还欠别人', money(L.oweFen)) + cell('没清的', (L.owed.length + L.owe.length) + '<u>人</u>') + '</div>' + (L.owedFen + L.oweFen ? '<div class="tug" role="img" aria-label="别人欠我的和我欠别人的，谁长谁多"><i style="flex:' + Math.max(L.owedFen, (L.owedFen + L.oweFen) * 0.03) + '"></i><i style="flex:' + Math.max(L.oweFen, (L.owedFen + L.oweFen) * 0.03) + '"></i></div>' : '');
       body = loanCards(L) + days(all);
       list = all;
     } else {
       var h = hero(b, sum, list);
-      head = segs() + '<div class="hero"><div class="h-l">' + label(h[0]) + '<div class="h-num">' + h[1] + '</div></div>' + catBtn(st.range.t === 'month' && sum.net > 0 && sum.outFen ? 'happy' : 'side') + '</div>' +
-        (k === 'daily' || k === 'plain' ? '<button class="say" data-act="poke">' + esc(quip(b, sum)) + '</button>' : '') + '<div class="h-stats">' + h[2].join('') + '</div>';
+      head = A.pager() + '<div class="hero"><div class="h-l"><div class="h-lbl">' + h[0] + '</div><div class="h-num">' + h[1] + '</div></div>' + catBtn(st.range.t === 'month' && sum.net > 0 && sum.outFen ? 'happy' : 'side') + '</div>' +
+        (k === 'daily' || k === 'plain' ? '<button class="say" data-act="poke">' + esc(quip(b, sum)) + '</button>' : '') + '<div class="h-stats">' + h[2].join('') + '</div>' + moons(b, sum);
       if (k === 'gift' && list.length) body += peopleCard(list);
       if (k === 'invest' && list.length) body += productCard(list);
       if (k === 'biz' && (sum.putFen || sum.shareFen)) body += capCard(sum);
@@ -79,12 +84,13 @@
   /** 按天列；太多了（看全年、全部时）就先按月列，点一下进那个月 */
   function days(list, sum) {
     if (!list.length) return '';
-    if (st.range.t !== 'month' && list.length > 120 && sum) {
+    if (st.range.t !== 'month' && list.length > 120 && sum && Object.keys(sum.months).length > 2) {
       var ms = {}; list.forEach(function (r) { var m = r.date.slice(0, 7); ms[m] = (ms[m] || 0) + 1; });
-      return '<div class="card"><h2>每个月</h2>' + Object.keys(ms).sort().reverse().map(function (m) {
-        var d = sum.months[m] || { in: 0, out: 0 };
-        return '<button class="row mon" data-act="month" data-arg="' + m + '"><span class="r-m"><b>' + m.slice(0, 4) + ' 年 ' + Number(m.slice(5)) + ' 月</b><small>' + ms[m] + ' 笔</small></span><span class="r-2">' +
-          (d.out ? '<span>-' + C.fmt(d.out) + '</span>' : '') + (d.in ? '<span class="up">+' + C.fmt(d.in) + '</span>' : '') + '</span>' + I.svg('right', 18) + '</button>';
+      var ks = Object.keys(ms).sort().reverse(), mx = Math.max.apply(null, ks.map(function (m) { var d = sum.months[m] || {}; return Math.max(d.in || 0, d.out || 0); }).concat(1)), yr = '';
+      return '<div class="card"><h2>每个月<small>点一个月进去看</small></h2>' + ks.map(function (m) {
+        var d = sum.months[m] || { in: 0, out: 0 }, y = m.slice(0, 4), h = y === yr ? '' : '<div class="yl"><span>' + y + '</span></div>'; yr = y;
+        function bar(f, c, s) { return f ? '<span class="mb"><i class="' + c + '" style="width:' + Math.max(1.5, f / mx * 100) + '%"></i><em class="' + (c === 'r' ? 'up' : '') + '">' + s + C.fmt(f) + '</em></span>' : ''; }
+        return h + '<button class="row mon" data-act="month" data-arg="' + m + '"><span class="d-n"><b>' + Number(m.slice(5)) + '</b><span>月<small>' + ms[m] + ' 笔</small></span></span><span class="r-m">' + bar(d.out, 'k', '-') + bar(d.in, 'r', '+') + '</span>' + I.svg('right', 18) + '</button>';
       }).join('') + '</div>';
     }
     var out = '', cur = null, D = A.book().kind === 'loan' ? null : C.summary(list).days;
@@ -92,13 +98,12 @@
       if (r.date !== cur) {
         if (cur) out += '</div>';
         cur = r.date; var d = D && D[cur] || { in: 0, out: 0 }, N = C.KINDS[A.book().kind].dirs;
-        out += '<div class="card day"><div class="d-h"><span>' + A.dayName(cur) + '</span><span>' + (d.in ? '<em>' + N.in + ' ' + C.fmt(d.in) + '</em>' : '') + (d.out ? '<em>' + N.out + ' ' + C.fmt(d.out) + '</em>' : '') + '</span></div>';
+        out += '<div class="card day" id="d' + cur + '"><div class="d-h">' + A.dayHead(cur) + '<span class="d-s">' + (d.in ? '<em>' + N.in + ' ' + C.fmt(d.in) + '</em>' : '') + (d.out ? '<em>' + N.out + ' ' + C.fmt(d.out) + '</em>' : '') + '</span></div>';
       }
       out += A.row(r);
     });
     return out + '</div>';
   }
-  A.on('month', function (m) { st.range = { t: 'month', ym: m }; V.sel = null; A.closeSheet(); A.refresh(); window.scrollTo(0, 0); });
 
   function fold(key, rows, n, unit) {
     if (rows.length <= n) return rows.join('');
@@ -106,32 +111,39 @@
   }
   A.on('more', function (k) { more[k] = !more[k]; A.refresh(); });
 
-  function face(name) { return '<span class="bub face">' + esc(String(name).trim().slice(-1)) + '</span>'; }
-  function who(name, sub, html) { return '<button class="row" data-act="who" data-arg="' + esc(name) + '">' + face(name) + '<span class="r-m"><b>' + esc(name) + '</b><small>' + sub + '</small></span>' + html + '</button>'; }
+  /** 礼金：中间一条线，左边我送的、右边 TA 送的，哪边长一眼看见 */
   function peopleCard(list) {
-    return '<div class="card"><h2>和谁来往<small>点名字看每一次</small></h2>' + fold('ppl', C.people(list).map(function (p) {
-      return who(p.who, '送出 ' + C.fmt(p.out) + ' · 收到 ' + C.fmt(p.in), '<span class="r-2"><span class="tag">' + (p.net === 0 ? '两清' : p.net > 0 ? 'TA 多送 ' + C.fmt(p.net) : '我多送 ' + C.fmt(p.net)) + '</span></span>');
+    var P = C.people(list), mx = Math.max.apply(null, P.map(function (p) { return Math.max(p.in, p.out); }).concat(1)), w = function (f) { return f ? Math.max(3, f / mx * 100) : 0; };
+    return '<div class="card"><div class="c-h"><h2>和谁来往</h2><span class="lgd"><i class="k"></i>我送的<i class="r"></i>TA 送的</span></div>' + fold('ppl', P.map(function (p) {
+      return '<button class="ps" data-act="who" data-arg="' + esc(p.who) + '"><span class="ps-h">' + A.who(p.who) + '<span class="tag ' + (p.net > 0 ? 'hot' : p.net ? '' : 'ok') + '">' + (p.net === 0 ? '两清' : p.net > 0 ? 'TA 多送 ' + C.fmt(p.net) : '我多送 ' + C.fmt(p.net)) + '</span></span>' +
+        '<span class="bal"><em>' + (p.out ? C.fmt(p.out) : '') + '</em><span><i class="k" style="width:' + w(p.out) + '%"></i></span><span><i class="r" style="width:' + w(p.in) + '%"></i></span><em>' + (p.in ? C.fmt(p.in) : '') + '</em></span></button>';
     }), 5, '人') + '</div>';
   }
   function productCard(list) {
     var b = A.book(), P = C.products(list, function (id) { return S.cat(b, 'in', id)[1]; }), mx = Math.max.apply(null, P.map(function (p) { return Math.abs(p.fen); }).concat(1));
-    return '<div class="card"><h2>哪个赚得多</h2>' + fold('prod', P.map(function (p) {
+    return '<div class="card"><div class="c-h"><h2>哪个赚得多</h2><span class="lgd"><i class="g"></i>亏<i class="r"></i>赚</span></div>' + fold('prod', P.map(function (p) {
       return '<div class="row rk">' + A.bub(S.cat(b, 'in', p.cat)[2]) + '<span class="r-m"><span class="rk-t"><b>' + esc(p.name) + '</b><b class="' + (p.fen < 0 ? 'down' : 'up') + '">' + money(p.fen, true) + '</b></span>' +
-        '<span class="track"><i class="' + (p.fen < 0 ? 'g' : 'r') + '" style="width:' + Math.max(2, Math.abs(p.fen) / mx * 100) + '%"></i></span></span></div>';
+        '<span class="bal b2"><span><i class="g" style="width:' + (p.fen < 0 ? Math.max(3, -p.fen / mx * 100) : 0) + '%"></i></span><span><i class="r" style="width:' + (p.fen > 0 ? Math.max(3, p.fen / mx * 100) : 0) + '%"></i></span></span></span></div>';
     }), 6, '个') + '</div>';
   }
   function capCard(sum) {
     var left = sum.putFen - sum.shareFen, p = sum.putFen ? Math.min(1, sum.shareFen / sum.putFen) : 1;
-    return '<div class="card cap"><h2>我投的钱</h2><div class="g2"><div><small>投进去</small><b>' + money(sum.putFen) + '</b></div><div><small>分到手</small><b class="up">' + money(sum.shareFen) + '</b></div></div>' +
-      '<span class="track big"><i class="a" style="width:' + p * 100 + '%"></i></span><p class="hint">' + (left > 0 ? '还差 ' + C.yuan(left) + ' 拿回本' : sum.putFen ? '本钱拿回来了，多拿 ' + C.yuan(-left) : '') + '</p></div>';
+    return '<div class="card cap"><div class="c-h"><h2>我投的钱</h2><span class="tag ' + (left > 0 ? '' : 'hot') + '">' + (left > 0 ? '还差 ' + C.yuan(left) + ' 拿回本' : sum.putFen ? '回本了，多拿 ' + C.yuan(-left) : '') + '</span></div>' +
+      '<div class="jar"><i style="width:' + Math.max(p * 100, sum.shareFen ? 4 : 0) + '%"></i><b>' + Math.floor(p * 100) + '%</b></div><div class="jar-t"><span>分到手 <b class="up">' + money(sum.shareFen) + '</b></span><span>投进去 <b>' + money(sum.putFen) + '</b></span></div></div>';
   }
   function loanCards(L) {
-    function card(t, l, cls) { return l.length ? '<div class="card"><h2>' + t + '</h2>' + l.map(function (p) { return who(p.who, '来往 ' + p.n + ' 次', '<span class="r-a ' + cls + '">' + money(Math.abs(p.fen)) + '</span>'); }).join('') + '</div>' : ''; }
-    return card('欠我的', L.owed, 'up') + card('我欠的', L.owe, 'down') + (L.clear.length ? '<div class="card slim">' + I.svg('check', 18) + '已经两清：' + L.clear.map(function (p) { return esc(p.who); }).join('、') + '</div>' : '');
+    function card(t, l, cls, all) {
+      return l.length ? '<div class="card"><div class="c-h"><h2>' + t + '</h2><span class="tag ' + cls + '">' + l.length + ' 人 · ' + C.yuan(all) + '</span></div>' + l.map(function (p) {
+        var pc = p.base ? p.back / p.base : 0;
+        return '<button class="ow ' + cls + '" data-act="who" data-arg="' + esc(p.who) + '"><span class="ps-h">' + A.who(p.who) + '<b>' + money(Math.abs(p.fen)) + '</b></span><span class="slot"><i style="width:' + pc * 100 + '%"></i></span><span class="sl-t"><span>' + (p.back ? '还了 ' + C.fmt(p.back) : '还没还过') + '</span><span>借了 ' + C.fmt(p.base) + '</span></span></button>';
+      }).join('') + '</div>' : '';
+    }
+    return card('欠我的', L.owed, 'hot', L.owedFen) + card('我欠的', L.owe, 'cold', L.oweFen) + (L.clear.length ? '<div class="card slim clr"><span class="tag ok">' + I.svg('check', 15, 2.6) + '两清</span>' + L.clear.map(function (p) { return '<button data-act="who" data-arg="' + esc(p.who) + '">' + A.who(p.who) + '</button>'; }).join('') + '</div>' : '');
   }
   A.on('who', function (name) {
     var l = A.records({ t: 'all' }).filter(function (r) { return String(r.who || '').trim() === name || (!r.who && name === '没写名字'); }).sort(C.byDateDesc), s = C.summary(l);
-    A.sheet('<h3>' + esc(name) + '</h3><p class="s-p">' + (A.book().kind === 'gift' ? '我送出 ' + C.yuan(s.outFen) + '，收到 ' + C.yuan(s.inFen) : '来往 ' + l.length + ' 次') + '</p><div class="s-list">' + l.map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
+    var gift = A.book().kind === 'gift';
+    A.sheet('<h3>' + A.who(name, 'lg') + '<small>' + l.length + ' 次来往</small></h3><div class="duo"><div><small>' + (gift ? '我送出' : '我给出去') + '</small><b>' + money(s.outFen) + '</b></div><div class="r"><small>' + (gift ? 'TA 送来' : 'TA 给我') + '</small><b>' + money(s.inFen) + '</b></div></div><div class="s-list">' + l.map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
   });
 
   /** 好久没存备份：提醒一句 */
@@ -152,10 +164,10 @@
       return;
     }
     var list = A.records(), sum = C.summary(list), n = C.rangeDays(g, A.today(), firstDate()), avg = function (f) { return money(n ? Math.round(f / n) : 0); };
-    var H = '<header class="head">' + bar() + segs() + '<button class="h-lbl mid" data-act="months">' + C.rangeName(g, A.today()) + I.svg('down', 15, 2.4) + '</button></header><div class="body">';
+    var H = '<header class="head">' + bar() + A.pager() + '</header><div class="body">';
     var order = k === 'invest' || k === 'biz' ? ['in', 'out'] : ['out', 'in'], cls = function (f) { return f < 0 ? 'down' : 'up'; };
-    H += '<div class="card over"><div class="g3"><div><small>' + N[order[0]] + '</small><b>' + money(sum[order[0] + 'Fen']) + '</b></div><div><small>' + N[order[1]] + '</small><b>' + money(sum[order[1] + 'Fen']) + '</b></div><div><small>' + C.KINDS[k].net + '</small><b class="' + cls(sum.net) + '">' + money(sum.net) + '</b></div>' +
-      (k === 'daily' || k === 'plain' ? '<div><small>日均支出</small><b>' + avg(sum.outFen) + '</b></div><div><small>日均收入</small><b>' + avg(sum.inFen) + '</b></div><div><small>日均结余</small><b class="' + cls(sum.net) + '">' + avg(sum.net) + '</b></div>' : '') + '</div></div>';
+    H += '<div class="card over">' + slot(sum, k) + '<div class="g3"><div><small><i class="k"></i>' + N[order[0]] + '</small><b>' + money(sum[order[0] + 'Fen']) + '</b></div><div><small><i class="r"></i>' + N[order[1]] + '</small><b>' + money(sum[order[1] + 'Fen']) + '</b></div><div><small>' + C.KINDS[k].net + '</small><b class="' + cls(sum.net) + '">' + money(sum.net) + '</b></div></div>' +
+      (k === 'daily' || k === 'plain' ? '<div class="avg"><span>平均每天</span><b>' + avg(sum.outFen) + '<small>花</small></b><b>' + avg(sum.inFen) + '<small>进</small></b><b class="' + cls(sum.net) + '">' + avg(sum.net) + '<small>' + (sum.net < 0 ? '超' : '剩') + '</small></b></div>' : '') + '</div>';
     if (!list.length) { el.innerHTML = H + empty(b) + '</div>'; return; }
     H += trendCard(sum, g, N, k, order) + rankCard(sum, N, b, order) + topCard(list, N, order);
     el.innerHTML = H + '</div>';
@@ -163,9 +175,21 @@
   function dirs(cur, N, order, net) { return order.map(function (d) { return [d, N[d]]; }).concat(net ? [['net', net]] : []); }
   function pickDir(key, sum, order) { var d = V[key]; if (d !== 'net' && !sum[d + 'Fen'] && sum[order[0] + 'Fen'] + sum[order[1] + 'Fen'] > 0) d = sum[order[0] + 'Fen'] ? order[0] : order[1]; return d; }
 
+  /** 一根槽看懂收支：整根是进来的钱，墨色是花掉的，黄色是剩下的；花超了，绿色是超出去的那截 */
+  function slot(sum, k) {
+    var i = sum.inFen, o = sum.outFen; if (!i && !o) return '';
+    function bar(a, b, ta, tb, ca, cb) { var p = a / (a + b) * 100; return '<div class="big-slot">' + (a ? '<i class="' + ca + '" style="flex:' + Math.max(p, 4) + '">' + (p > 24 ? ta : '') + '</i>' : '') + (b ? '<i class="' + cb + '" style="flex:' + Math.max(100 - p, 4) + '">' + (p < 76 ? tb : '') + '</i>' : '') + '</div>'; }
+    var P = function (x) { return Math.round(x * 100) + '%'; };
+    if (k === 'invest') return bar(i, o, '赚 ' + P(i / (i + o)), '亏 ' + P(o / (i + o)), 'r', 'g');
+    if (k === 'gift') return bar(o, i, '我送的', 'TA 们送的', 'k', 'r');
+    var w = k === 'biz' ? ['成本', '赚', '亏'] : ['花掉', '剩下', '超了'];
+    if (!i) return bar(o, 0, '这一段只有' + (k === 'biz' ? '成本' : '支出'), '', 'k', '');
+    return o <= i ? bar(o, i - o, w[0] + ' ' + P(o / i), w[1] + ' ' + P(1 - o / i), 'k', 'a') : bar(i, o - i, '进来的都' + (k === 'biz' ? '抵了成本' : '花完了'), w[2] + ' ' + C.yuan(o - i), 'k', 'g');
+  }
+
   function trendCard(sum, g, N, k, order) {
     var cur = pickDir('trend', sum, order), T = C.trend(sum, g, A.today());
-    return '<div class="card"><div class="c-h"><h2>' + (g.t === 'month' ? '每天' : g.t === 'year' ? '每月' : '走势') + '</h2>' + A.seg('trend', cur, dirs(cur, N, order, { invest: '净赚', gift: '相差' }[k] || C.KINDS[k].net), 'sm') + '</div>' + chart(T, cur, g) + '</div>';
+    return '<div class="card"><div class="c-h"><h2>' + (T[0] && T[0].k.length === 10 ? '每天' : T[0] && T[0].k.length === 7 ? '每月' : '每年') + '</h2>' + A.seg('trend', cur, dirs(cur, N, order, { invest: '净赚', gift: '相差' }[k] || C.KINDS[k].net), 'sm') + '</div>' + chart(T, cur, g) + '</div>';
   }
   /** 柱状图：点一根，上面说清是哪天、多少 */
   function chart(T, key, g) {
@@ -184,7 +208,7 @@
       if (i % every === 0 && (T.length - i > every * 0.6 || i === T.length - 1)) s += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle">' + x.label + '</text>';
       s += '<rect x="' + (L + slot * i) + '" y="0" width="' + slot + '" height="' + (H - B) + '" fill="transparent" data-act="bar" data-arg="' + x.k + '"/>';
     });
-    var t = T[sel], name = g.t === 'month' ? A.dayName(t.k) : t.k.length === 4 ? t.k + ' 年' : t.k.slice(0, 4) + ' 年 ' + Number(t.k.slice(5)) + ' 月';
+    var t = T[sel], name = t.k.length === 10 ? A.dayName(t.k) : t.k.length === 4 ? t.k + ' 年' : t.k.slice(0, 4) + ' 年 ' + Number(t.k.slice(5)) + ' 月';
     return '<div class="ch-t"><span>' + name + '</span><b class="' + (key === 'net' ? (t.net < 0 ? 'down' : 'up') : '') + '">' + money(t[key]) + '</b>' + (t.k.length === 7 ? '<button data-act="month" data-arg="' + t.k + '">看这个月' + I.svg('right', 14) + '</button>' : '') + '</div>' +
       '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="柱状图，最多的是' + name + '">' + s + '</svg>';
   }
@@ -200,7 +224,7 @@
     if (R.length > 5 && rest > 0) arcs.push(rest);
     var at = 0, r = 52, P = 2 * Math.PI * r, donut = '<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="分类占比">' + arcs.map(function (s, i) {
       var len = Math.max(1, s * P - (arcs.length > 1 ? 2.4 : 0)), o = '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="' + INK[i] + '" stroke-width="22" stroke-dasharray="' + len + ' ' + (P - len) + '" stroke-dashoffset="' + -at * P + '" transform="rotate(-90 70 70)"/>'; at += s; return o;
-    }).join('') + '</svg>';
+    }).join('') + (R.length ? '<text x="70" y="68" text-anchor="middle" class="d1">' + esc(S.cat(b, d, R[0].id)[1]) + '</text><text x="70" y="88" text-anchor="middle" class="d2">' + pct(R[0].share) + '</text>' : '') + '</svg>';
     var rows = R.map(function (x, i) {
       var c = S.cat(b, d, x.id);
       return '<button class="row rk" data-act="cat" data-arg="' + d + '|' + esc(x.id) + '">' + A.bub(c[2]) + '<span class="r-m"><span class="rk-t"><span><b>' + esc(c[1]) + '</b><small>' + x.n + ' 笔 · ' + pct(x.share) + '</small></span><b>' + money(x.fen) + '</b></span>' +
@@ -213,36 +237,25 @@
   A.on('rank', function (d) { V.rank = d; A.refresh(); });
   A.on('cat', function (a) {
     var p = a.split('|'), l = A.records().filter(function (r) { return r.dir === p[0] && r.cat === p[1]; }).sort(C.byDateDesc), c = S.cat(A.book(), p[0], p[1]);
-    A.sheet('<h3>' + esc(c[1]) + '</h3><p class="s-p">' + C.rangeName(st.range, A.today()) + '，' + l.length + ' 笔，一共 ' + C.yuan(l.reduce(function (s, r) { return s + r.amountFen; }, 0)) + '</p><div class="s-list">' + l.slice(0, 300).map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
+    A.sheet('<div class="ch-s">' + A.bub(c[2], 32) + '<span><b>' + esc(c[1]) + '</b><small>' + C.rangeName(st.range, A.today()) + ' · ' + l.length + ' 笔</small></span><em>' + money(l.reduce(function (s, r) { return s + r.amountFen; }, 0)) + '</em></div><div class="s-list">' + l.slice(0, 300).map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
   });
   function topCard(list, N, order) {
     var sum = C.summary(list), d = pickDir('top', sum, order), l = list.filter(function (r) { return r.dir === d && !C.isCap(r); }).sort(function (a, b) { return b.amountFen - a.amountFen; }).slice(0, 20);
-    return '<div class="card"><div class="c-h"><h2>最大的几笔</h2>' + A.seg('top', d, dirs(d, N, order), 'sm') + '</div>' + (l.length ? fold('top', l.map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }), 3, '笔') : '<p class="hint mid">这一段没有</p>') + '</div>';
+    return '<div class="card"><div class="c-h"><h2>最大的几笔</h2>' + A.seg('top', d, dirs(d, N, order), 'sm') + '</div>' + (l.length ? fold('top', l.map(function (r, i) { return A.row(r, { no: i + 1, meta: function (x) { return A.dayName(x.date); } }); }), 3, '笔') : '<p class="hint mid">这一段没有</p>') + '</div>';
   }
   A.on('top', function (d) { V.top = d; A.refresh(); });
 
   // =====================================================
-  //  选月份 / 换账本 / 搜索
+  //  换账本 / 搜索
   // =====================================================
-  A.on('months', function () { drawMonths(st.range.t === 'month' ? st.range.ym.slice(0, 4) : st.range.t === 'year' ? st.range.y : A.today().slice(0, 4)); });
-  function drawMonths(y) {
-    var g = st.range, now = A.today(), M = C.summary(A.records({ t: 'year', y: y })).months, k = A.book().kind, h = '';
-    for (var i = 1; i <= 12; i++) {
-      var ym = y + '-' + C.pad(i), d = M[ym];
-      h += '<button class="mo" data-act="month" data-arg="' + ym + '"' + (ym > now.slice(0, 7) && !d ? ' disabled' : '') + ' aria-pressed="' + (g.t === 'month' && g.ym === ym) + '"><b>' + i + ' 月</b><small>' + (d ? short(k === 'invest' || k === 'biz' ? d.in - d.out : d.out || d.in) : '–') + '</small></button>';
-    }
-    A.sheet('<div class="yr"><button class="ib" data-act="yr" data-arg="' + (y - 1) + '" aria-label="前一年">' + I.svg('left', 22) + '</button><b>' + y + ' 年</b><button class="ib" data-act="yr" data-arg="' + (+y + 1) + '"' + (y >= now.slice(0, 4) ? ' disabled' : '') + ' aria-label="后一年">' + I.svg('right', 22) + '</button></div><div class="mos">' + h + '</div><button class="btn wide" data-act="year" data-arg="' + y + '">看 ' + y + ' 整年</button>');
-  }
-  A.on('yr', drawMonths);
-  A.on('year', function (y) { st.range = { t: 'year', y: y }; V.sel = null; A.closeSheet(); A.refresh(); window.scrollTo(0, 0); });
-
-  A.on('books', function () { A.sheet('<h3>换账本<small>每本各算各的</small></h3>' + bookRows('book', A.book().id) + '<button class="btn wide" data-act="newBook">' + I.svg('plus', 18) + '新建账本</button>'); });
+  A.sel = function (k) { V.sel = k; };
+  A.on('books', function () { A.sheet('<h3>换账本<small>每本各算各的</small></h3>' + bookRows('book', A.book().id)); });
   function bookRows(act, cur) {
     var R = S.get().records;
-    return '<div class="s-list">' + S.books().map(function (b) {
+    return '<div class="shelf">' + S.books().map(function (b) {
       var n = R.filter(function (r) { return !r.deleted && r.book === b.id; }).length;
-      return '<button class="row" data-act="' + act + '" data-arg="' + esc(b.id) + '"' + (b.id === cur ? ' aria-current="true"' : '') + '>' + A.bub(C.KINDS[b.kind].icon) + '<span class="r-m"><b>' + esc(b.name) + '</b><small>' + (n ? n + ' 笔' : C.KINDS[b.kind].tip) + '</small></span>' + (b.id === cur ? '<span class="ck">' + I.svg('check', 20, 2.6) + '</span>' : '') + '</button>';
-    }).join('') + '</div>';
+      return '<button class="vol" data-kind="' + b.kind + '" data-act="' + act + '" data-arg="' + esc(b.id) + '"' + (b.id === cur ? ' aria-current="true"' : '') + ' aria-label="' + esc(b.name) + '，' + n + ' 笔"><span class="cv"><span class="slip' + (b.name.length > 5 ? ' sm' : '') + '">' + esc(b.name) + '</span><span class="seal">' + I.color(C.KINDS[b.kind].icon, 24) + '</span>' + (b.id === cur ? '<span class="ck">' + I.svg('check', 15, 3) + '</span>' : '') + '</span><small>' + (n ? n + ' 笔' : '还空着') + '</small></button>';
+    }).join('') + '<button class="vol new" data-act="newBook"><span class="cv">' + I.svg('plus', 26, 2.2) + '</span><small>新建</small></button></div>';
   }
   A.on('book', function (id) { A.setBook(id); more = {}; V.sel = null; A.closeSheet(); A.refresh(); window.scrollTo(0, 0); });
 

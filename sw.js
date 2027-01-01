@@ -4,7 +4,7 @@
  * 同一个网址下还有别的网页（随摊记），只清自己名字开头的旧文件，别碰人家的。
  */
 var VERSION = 'yanji-v1';
-var FILES = ['./', './index.html', './style.css', './core.js', './store.js', './icons.js', './app.js', './pages.js', './entry.js', './mine.js', './ai-core.js', './ai.js', './manifest.json',
+var FILES = ['./', './index.html', './style.css', './core.js', './store.js', './icons.js', './app.js', './pages.js', './when.js', './entry.js', './mine.js', './ai-core.js', './ai.js', './manifest.json',
   './icons/yanji-180.png', './icons/yanji-192.png', './icons/yanji-512.png', './fonts/barlow-500.woff2', './fonts/barlow-600.woff2', './fonts/barlow-700.woff2'];
 
 self.addEventListener('install', function (e) {

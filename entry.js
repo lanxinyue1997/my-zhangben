@@ -12,7 +12,7 @@
     if ($('entry')) close();
     A.closeSheet();
     if (r) E = { edit: r.id, book: r.book, dir: C.isCap(r) ? 'cap' : r.dir, cat: r.cat, expr: (r.amountFen / 100).toFixed(2).replace(/\.?0+$/, ''), date: r.date, note: r.note || '', who: r.who || '' };
-    else E = { edit: null, book: (o.book || A.book().id), dir: null, cat: null, expr: '', date: A.today(), note: '', who: '' };
+    else E = { edit: null, book: (o.book || A.book().id), dir: null, cat: null, expr: '', date: o.date || A.today(), note: '', who: '' };
     if (!r) setBook(E.book);
     A.full('entry', r ? '改一笔' : '记一笔', close);
     draw();
@@ -35,13 +35,13 @@
   function draw() {
     var b = B(), k = b.kind, N = K().dirs, tabs = k === 'loan' ? [] : k === 'invest' ? [['in', N.in], ['out', N.out]] : k === 'biz' ? [['in', N.in], ['out', N.out], ['cap', '本金']] : [['out', N.out], ['in', N.in]];
     if (k === 'daily' && !E.edit && S.bookOfKind('loan')) tabs.push(['loan', '借还']);
-    var l = cats();
+    var l = cats(), me = '<i class="flow-me">我</i>', ta = '<i class="flow-ta">TA</i>'; A.skin(k, $('entry'));
     $('entry').innerHTML =
       '<div class="en-h"><button class="ib" data-act="enX" aria-label="关闭">' + I.svg('x', 22) + '</button><div class="en-t" role="tablist">' +
         (tabs.length ? tabs.map(function (t) { return '<button role="tab" data-act="enDir" data-arg="' + t[0] + '" aria-selected="' + (t[0] === E.dir) + '">' + t[1] + '</button>'; }).join('') : '<b>' + (E.edit ? '改一笔' : '借还') + '</b>') + '</div>' +
         (E.edit ? '<button class="ib" data-act="enDel" aria-label="删掉这一笔">' + I.svg('trash', 21) + '</button>' : '<button class="en-ai" data-act="enAi">' + I.svg('spark', 16) + 'AI 记</button>') + '</div>' +
       '<div class="en-c' + (l.length <= 4 && (k === 'loan' || E.dir === 'cap') ? ' big' : '') + '" id="enC">' + l.map(function (c) {
-        return '<button class="ct" data-act="enCat" data-arg="' + esc(c[0]) + '" aria-pressed="' + (c[0] === E.cat) + '">' + A.bub(c[2], 28) + '<span>' + esc(c[1]) + '</span>' + (c[3] ? '<small>' + (c[3] === 'in' ? '钱进来' : '钱出去') + '</small>' : '') + '</button>';
+        return '<button class="ct" data-act="enCat" data-arg="' + esc(c[0]) + '" aria-pressed="' + (c[0] === E.cat) + '">' + A.bub(c[2], 28) + '<span>' + esc(c[1]) + '</span>' + (c[3] ? '<small class="flow">' + (k === 'loan' ? (c[3] === 'in' ? ta : me) + '<u>¥</u>' + I.svg('right', 15, 2.6) + (c[3] === 'in' ? me : ta) : c[3] === 'in' ? '钱进来' : '钱出去') + '</small>' : '') + '</button>';
       }).join('') + (k === 'loan' || E.dir === 'cap' ? '' : '<button class="ct add" data-act="enAdd"><span class="bub">' + I.svg('plus', 24) + '</span><span>添加</span></button>') + '</div>' +
       '<div class="en-p">' +
         '<div class="en-a"><button class="chip" data-act="enBook"' + (E.edit ? ' disabled' : '') + '>' + I.color(K().icon, 18) + esc(b.name) + '</button><button class="chip" data-act="enDate">' + I.svg('cal', 17) + '<span id="enD"></span></button><span class="en-n" id="enN"></span></div>' +
@@ -66,11 +66,11 @@
   function whos() {
     var box = $('enWs'); if (!box) return;
     var all = C.pick(S.get().records, E.book, { t: 'all' }).sort(C.byDateDesc), L = C.loans(all), l = [];
-    if (E.cat === 'repay') l = L.owe.map(function (p) { return [p.who, p.who + ' ' + C.yuan(-p.fen)]; });
-    else if (E.cat === 'collect') l = L.owed.map(function (p) { return [p.who, p.who + ' ' + C.yuan(p.fen)]; });
-    else { var seen = {}; all.forEach(function (r) { var w = String(r.who || '').trim(); if (w && !seen[w] && l.length < 10) { seen[w] = 1; l.push([w, w]); } }); }
+    if (E.cat === 'repay') l = L.owe.map(function (p) { return [p.who, '欠 ' + C.yuan(-p.fen)]; });
+    else if (E.cat === 'collect') l = L.owed.map(function (p) { return [p.who, '欠 ' + C.yuan(p.fen)]; });
+    else { var seen = {}; all.forEach(function (r) { var w = String(r.who || '').trim(); if (w && !seen[w] && l.length < 10) { seen[w] = 1; l.push([w, '']); } }); }
     box.hidden = !l.length;
-    box.innerHTML = l.map(function (x) { return '<button class="chip" data-act="enWho" data-arg="' + esc(x[0]) + '">' + esc(x[1]) + '</button>'; }).join(''); marks();
+    box.innerHTML = l.map(function (x) { return '<button class="wp" data-act="enWho" data-arg="' + esc(x[0]) + '">' + (B().kind === 'invest' ? '<span class="who p">' + esc(x[0]) + '</span>' : A.who(x[0])) + (x[1] ? '<small>' + x[1] + '</small>' : '') + '</button>'; }).join(''); marks();
   }
   function marks() { $('enWs').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.arg === E.who.trim()); }); }
 
@@ -87,7 +87,7 @@
     if (k === 'again') return E.edit ? close() : save(true);
     E.expr = C.pressKey(E.expr, k); pad();
   });
-  A.on('enBook', function () { A.sheet('<h3>记到哪本</h3>' + A.bookRows('enBk', E.book) + '<button class="btn wide" data-act="newBook">' + I.svg('plus', 18) + '新建账本</button>'); });
+  A.on('enBook', function () { A.sheet('<h3>记到哪本</h3>' + A.bookRows('enBk', E.book)); });
   A.on('enBk', function (id) { A.closeSheet(); setBook(id); E.who = ''; draw(); });
   A.on('enAdd', function () { window.Mine.catSheet(B(), E.dir, function (id) { E.cat = id; draw(); }); });
   A.on('enDel', function () {

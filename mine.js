@@ -9,7 +9,7 @@
     var d = S.get(), lv = d.records.filter(function (r) { return !r.deleted; }), ds = {}, last = d.lastBackupTs; lv.forEach(function (r) { ds[r.date] = 1; });
     function it(act, icon, name, sub, arg) { return '<button class="row set" data-act="' + act + '"' + (arg ? ' data-arg="' + arg + '"' : '') + '><span class="si">' + I.svg(icon, 22) + '</span><span class="r-m"><b>' + name + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' + I.svg('right', 18) + '</button>'; }
     el.innerHTML = '<header class="head mine">' + '<div class="me">' + I.cat(78, 'happy') + '<div><h1>砚记</h1><p>' + (lv.length ? '记了 ' + Object.keys(ds).length + ' 天，' + lv.length + ' 笔' : '还没开始记') + '</p></div></div></header><div class="body">' +
-      '<div class="card"><h2>账本<button class="c-a" data-act="newBook">' + I.svg('plus', 16, 2.4) + '新建</button></h2>' + A.bookRows('bookSet').replace('s-list', '') + '</div>' +
+      '<div class="card"><h2>账本<small>点一本可以改名、删掉</small></h2>' + A.bookRows('bookSet') + '</div>' +
       '<div class="card">' + it('cats', 'grid', '分类', '添加自己的，用不上的藏起来') + it('aiSet', 'cat', '小砚', window.AI.hasKey() ? '已连上 DeepSeek' : '还没连上，连上就能说话记账') + '</div>' +
       '<div class="card"><h2>数据</h2>' + it('backup', 'export', '存一份备份', last ? '上次 ' + A.dayName(C.ymd(new Date(last))) : '还没存过') + it('restore', 'import', '导入', '备份文件、历史账单都从这里进') + it('csv', 'table', '导出表格', 'Excel、WPS 都能打开') + '</div>' +
       '<p class="foot">砚记 ' + A.VERSION + '　账只存在这部手机里</p></div>';

@@ -85,16 +85,38 @@
   // ---------- 看哪一段 ----------  { t:'month', ym } | { t:'year', y } | { t:'all' }
   function inRange(date, g) {
     if (!g || g.t === 'all') return true;
+    if (g.t === 'span') return date >= g.from && date <= g.to;
     return g.t === 'year' ? date.slice(0, 4) === g.y : date.slice(0, 7) === g.ym;
+  }
+  // 农历：手机自带的换算有几年是错的（2027 年春节会差一天），所以自己带一张 2015–2050 年的表。
+  // 每个数：第 5–16 位是正月到腊月的大小月（1 = 30 天），低 4 位是闰几月，第 18 位是闰月的大小
+  var LUNAR = '10sg 2e8w 866e 2c00 27j4 1v44 xq8 1vog 1wle 1740 1aqu 195s 13s0 142t 282o xts ybn 204g 2ouj 1zk0 1yg0 7wpy 1t28 ti8 h9h zvk 205c 2ede 2ds0 2kkn 2b34 1tb4 7fdx ts0 102o 6tdv'.split(' ').map(function (x) { return parseInt(x, 36); });
+  function lunar(date) {
+    var n = daysBetween('2015-02-19', date); if (n < 0) return null;
+    for (var i = 0; i < LUNAR.length; i++) for (var v = LUNAR[i], lp = v & 15, m = 1; m <= 12; m++) {
+      var len = v >> (m + 4) & 1 ? 30 : 29; if (n < len) return { y: 2015 + i, m: m, d: n + 1, last: n + 1 === len && m === 12 }; n -= len;
+      if (m === lp) { len = v >> 18 & 1 ? 30 : 29; if (n < len) return { y: 2015 + i, m: m, d: n + 1, leap: true }; n -= len; }
+    }
+    return null;
+  }
+  var FEST = { '1-1': '春节', '1-15': '元宵', '5-5': '端午', '7-7': '七夕', '8-15': '中秋', '9-9': '重阳', '12-8': '腊八' }, SUN = { '01-01': '元旦', '05-01': '劳动节', '10-01': '国庆' };
+  /** 日历格子里的小字：过节写节日，初一写月份，别的写日子 */
+  function lunarName(date) {
+    var l = lunar(date); if (SUN[date.slice(5)]) return SUN[date.slice(5)]; if (!l) return '';
+    if (!l.leap && FEST[l.m + '-' + l.d]) return FEST[l.m + '-' + l.d]; if (l.last) return '除夕';
+    if (l.d === 1) return (l.leap ? '闰' : '') + '正二三四五六七八九十冬腊'.charAt(l.m - 1) + '月';
+    return l.d === 10 ? '初十' : l.d === 20 ? '二十' : l.d === 30 ? '三十' : '初十廿'.charAt(Math.floor(l.d / 10)) + '一二三四五六七八九'.charAt(l.d % 10 - 1);
   }
   function rangeName(g, today) {
     if (g.t === 'all') return '全部';
     if (g.t === 'year') return g.y + ' 年';
+    if (g.t === 'span') { var s = function (d, y) { return (y ? d.slice(0, 4) + '.' : '') + Number(d.slice(5, 7)) + '.' + Number(d.slice(8)); }, far = g.from.slice(0, 4) !== g.to.slice(0, 4) || g.to.slice(0, 4) !== today.slice(0, 4); return s(g.from, far) + ' – ' + s(g.to, g.from.slice(0, 4) !== g.to.slice(0, 4)); }
     return (g.ym.slice(0, 4) === today.slice(0, 4) ? '' : g.ym.slice(0, 4) + ' 年 ') + Number(g.ym.slice(5)) + ' 月';
   }
   /** 这一段过了几天（算日均用）：没过完的只算到今天；「全部」从第一笔算起 */
   function rangeDays(g, today, first) {
     if (g.t === 'month') return g.ym === today.slice(0, 7) ? Number(today.slice(8)) : g.ym > today.slice(0, 7) ? 0 : monthDays(g.ym);
+    if (g.t === 'span') return g.from > today ? 0 : daysBetween(g.from, g.to > today ? today : g.to) + 1;
     var from = g.t === 'year' ? g.y + '-01-01' : (first || today), to = g.t === 'year' && g.y < today.slice(0, 4) ? g.y + '-12-31' : today;
     if (first && first > from) from = first;
     return from > to ? 0 : daysBetween(from, to) + 1;
@@ -175,12 +197,15 @@
     });
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.fen - a.fen; });
   }
-  /** 借还：fen > 0 = TA 欠我，< 0 = 我欠 TA，0 = 两清 */
+  /** 借还：fen > 0 = TA 欠我，< 0 = 我欠 TA，0 = 两清。base / back：上次两清以后一共借了多少、还了多少（base − back = |fen|） */
   function loans(list) {
     var m = {}, SIGN = { lend: 1, collect: -1, borrow: -1, repay: 1 };
-    list.forEach(function (r) {
-      var k = String(r.who || '').trim() || '没写名字', p = m[k] || (m[k] = { who: k, fen: 0, n: 0, last: '' });
-      p.fen += (SIGN[r.cat] || 0) * r.amountFen; p.n++; if (r.date > p.last) p.last = r.date;
+    list.slice().sort(function (a, b) { return -byDateDesc(a, b); }).forEach(function (r) {
+      var k = String(r.who || '').trim() || '没写名字', p = m[k] || (m[k] = { who: k, fen: 0, n: 0, last: '', base: 0, back: 0 }), d = (SIGN[r.cat] || 0) * r.amountFen, was = p.fen;
+      p.fen += d; p.n++; if (r.date > p.last) p.last = r.date;
+      if (!p.fen) p.base = p.back = 0;
+      else if (!was || was > 0 !== p.fen > 0) { p.base = Math.abs(p.fen); p.back = 0; }
+      else if (d > 0 === p.fen > 0) p.base += Math.abs(d); else p.back += Math.abs(d);
     });
     var all = Object.keys(m).map(function (k) { return m[k]; }), big = function (a, b) { return Math.abs(b.fen) - Math.abs(a.fen); };
     var owed = all.filter(function (p) { return p.fen > 0; }).sort(big), owe = all.filter(function (p) { return p.fen < 0; }).sort(big);
@@ -194,6 +219,8 @@
       for (var i = 1, n = monthDays(g.ym); i <= n; i++) { k = g.ym + '-' + pad(i); out.push({ k: k, label: String(i), d: S.days[k] }); }
     } else if (g.t === 'year') {
       for (var j = 1; j <= 12; j++) { k = g.y + '-' + pad(j); out.push({ k: k, label: j + '月', d: S.months[k] }); }
+    } else if (g.t === 'span' && daysBetween(g.from, g.to) < 62) {
+      for (k = g.from; k <= g.to; k = addDays(k, 1)) out.push({ k: k, label: k === g.from || k.slice(8) === '01' ? Number(k.slice(5, 7)) + '.' + Number(k.slice(8)) : String(Number(k.slice(8))), d: S.days[k] });
     } else if (S.first) {
       var a = S.first.slice(0, 7), b = (S.last > today ? S.last : today).slice(0, 7), ms = [];
       for (k = a; k <= b && ms.length < 600; k = shiftMonth(k, 1)) ms.push(k);
@@ -255,7 +282,7 @@
   var Core = {
     KINDS: KINDS, KIND_ORDER: KIND_ORDER, CATS: CATS, FIRST_BOOKS: FIRST_BOOKS,
     pad: pad, ymd: ymd, isDate: isDate, addDays: addDays, shiftMonth: shiftMonth, monthDays: monthDays, weekday: weekday, daysBetween: daysBetween,
-    inRange: inRange, rangeName: rangeName, rangeDays: rangeDays, fmt: fmt, yuan: yuan, toFen: toFen, evalAmount: evalAmount, pressKey: pressKey,
+    inRange: inRange, lunar: lunar, lunarName: lunarName, rangeName: rangeName, rangeDays: rangeDays, fmt: fmt, yuan: yuan, toFen: toFen, evalAmount: evalAmount, pressKey: pressKey,
     isCap: isCap, pick: pick, byDateDesc: byDateDesc, summary: summary, rank: rank, people: people, products: products, loans: loans, trend: trend,
     search: search, sameOf: sameOf, csv: csv, quip: quip
   };

@@ -86,3 +86,19 @@ test('同一笔认得出来', () => {
   const l = [r('2026-12-01', 'out', 'food', 30)];
   A.ok(C.sameOf(l, { book: 'b_daily', date: '2026-12-01', dir: 'out', amountFen: 3000 })); A.ok(!C.sameOf(l, { book: 'b_gift', date: '2026-12-01', dir: 'out', amountFen: 3000 }));
 });
+
+test('一段日子：挑哪几天、叫什么、几天、画几根柱', () => {
+  const T = '2027-01-10', g = { t: 'span', from: '2026-12-28', to: '2027-01-03' };
+  A.deepEqual(['2026-12-27', '2026-12-28', '2027-01-03', '2027-01-04'].map(d => C.inRange(d, g)), [false, true, true, false]);
+  A.equal(C.rangeDays(g, T), 7); A.equal(C.rangeDays({ t: 'span', from: '2027-01-08', to: '2027-01-20' }, T), 3); A.equal(C.rangeName(g, T), '2026.12.28 – 2027.1.3'); A.equal(C.rangeName({ t: 'span', from: '2027-01-02', to: '2027-01-05' }, T), '1.2 – 1.5');
+  const S = C.summary([{ dir: 'out', cat: 'food', amountFen: 500, date: '2026-12-31' }]); const t = C.trend(S, g, T); A.equal(t.length, 7); A.equal(t[3].out, 500); A.equal(t[4].label, '1.1');
+});
+test('农历：对着真日历核过的几天', () => {
+  A.deepEqual(['2027-01-01', '2027-01-02', '2027-01-07', '2027-01-08', '2027-01-15', '2027-02-05', '2027-02-06', '2026-02-17', '2026-09-25', '2025-07-25', '2014-01-01'].map(C.lunarName), ['元旦', '廿五', '三十', '腊月', '腊八', '除夕', '春节', '春节', '中秋', '闰六月', '元旦']); A.equal(C.lunarName('2014-03-03'), '');
+});
+test('借还：还了多少从上次两清以后算起', () => {
+  const r = (cat, y, d) => ({ cat, amountFen: y * 100, date: d, who: '甲', dir: cat === 'lend' || cat === 'repay' ? 'out' : 'in' });
+  let p = C.loans([r('collect', 200, '2026-02-01'), r('lend', 500, '2026-01-01')]).owed[0]; A.deepEqual([p.fen, p.base, p.back], [30000, 50000, 20000]);
+  p = C.loans([r('lend', 100, '2026-01-01'), r('collect', 100, '2026-01-05'), r('lend', 300, '2026-02-01')]).owed[0]; A.deepEqual([p.fen, p.base, p.back], [30000, 30000, 0]);
+  p = C.loans([r('lend', 100, '2026-01-01'), r('borrow', 400, '2026-01-05'), r('repay', 50, '2026-02-01')]).owe[0]; A.deepEqual([p.fen, p.base, p.back], [-25000, 30000, 5000]);
+});
