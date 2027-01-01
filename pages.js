@@ -166,7 +166,10 @@
     var list = A.records(), sum = C.summary(list), n = C.rangeDays(g, A.today(), firstDate()), avg = function (f) { return money(n ? Math.round(f / n) : 0); };
     var H = '<header class="head">' + bar() + A.pager() + '</header><div class="body">';
     var order = k === 'invest' || k === 'biz' ? ['in', 'out'] : ['out', 'in'], cls = function (f) { return f < 0 ? 'down' : 'up'; };
-    H += '<div class="card over">' + slot(sum, k) + '<div class="g3"><div><small><i class="k"></i>' + N[order[0]] + '</small><b>' + money(sum[order[0] + 'Fen']) + '</b></div><div><small><i class="r"></i>' + N[order[1]] + '</small><b>' + money(sum[order[1] + 'Fen']) + '</b></div><div><small>' + C.KINDS[k].net + '</small><b class="' + cls(sum.net) + '">' + money(sum.net) + '</b></div></div>' +
+    // 名字前的小点和上面那根槽里的颜色一一对应；槽里没有的那一样不点
+    var D = k === 'invest' ? { in: 'r', out: 'g' } : k === 'gift' ? { out: 'k', in: 'r' } : { out: 'k', net: !sum.inFen || !sum.net ? '' : sum.net > 0 ? 'a' : 'g' };
+    var dot = function (x) { return D[x] ? '<i class="' + D[x] + '"></i>' : ''; };
+    H += '<div class="card over">' + slot(sum, k) + '<div class="g3"><div><small>' + dot(order[0]) + N[order[0]] + '</small><b>' + money(sum[order[0] + 'Fen']) + '</b></div><div><small>' + dot(order[1]) + N[order[1]] + '</small><b>' + money(sum[order[1] + 'Fen']) + '</b></div><div><small>' + dot('net') + C.KINDS[k].net + '</small><b class="' + cls(sum.net) + '">' + money(sum.net) + '</b></div></div>' +
       (k === 'daily' || k === 'plain' ? '<div class="avg"><span>平均每天</span><b>' + avg(sum.outFen) + '<small>花</small></b><b>' + avg(sum.inFen) + '<small>进</small></b><b class="' + cls(sum.net) + '">' + avg(sum.net) + '<small>' + (sum.net < 0 ? '超' : '剩') + '</small></b></div>' : '') + '</div>';
     if (!list.length) { el.innerHTML = H + empty(b) + '</div>'; return; }
     H += trendCard(sum, g, N, k, order) + rankCard(sum, N, b, order) + topCard(list, N, order);
