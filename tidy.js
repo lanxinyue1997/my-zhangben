@@ -43,7 +43,7 @@
   function sure(x) { return !x.need && !x.del && x.rule !== 'ask'; }   // 「全照做」只做有把握的；删、问人、是不是借的，都要一条条点
   function draw() {
     var e = $('tidy'); if (!e) return; var l = all(), n = l.filter(sure).length, top = e.querySelector('.td-b') ? e.querySelector('.td-b').scrollTop : 0;
-    e.innerHTML = '<header class="head td-h"><div class="bar"><button class="ib" data-act="tidyX" aria-label="返回">' + I.svg('left', 24) + '</button><b>查一查</b></div><div class="hero"><div class="h-l"><div class="h-lbl">' + (l.length ? '好像放错了地方' : '翻了一遍') + '</div><div class="h-num">' + (l.length ? l.length + '<u>笔</u>' : '都对') + '</div></div>' + I.cat(74, l.length ? 'side' : 'happy') + '</div></header><div class="td-b">' +
+    e.innerHTML = '<header class="head td-h"><div class="bar"><button class="ib" data-act="tidyX" aria-label="返回">' + I.svg('left', 24) + '</button><b>查一查</b></div><div class="hero"><div class="h-l"><div class="h-lbl">' + (l.length ? '好像放错了地方' : '翻了一遍') + '</div><div class="h-num">' + (l.length ? l.length + '<u>笔</u>' : '都对') + '</div></div>' + I.face(74, l.length ? 'side' : 'happy') + '</div></header><div class="td-b">' +
       K.ORDER.map(function (k) {
         var g = l.filter(function (x) { return x.rule === k; }); if (!g.length) return '';
         return '<div class="card"><div class="c-h"><h2>' + K.TITLE[k] + '</h2><span class="tag">' + g.length + ' 笔</span></div>' + g.slice(0, 60).map(function (x) {
@@ -51,8 +51,8 @@
           return '<div class="td-i"><button class="row" data-act="tdEdit" data-arg="' + esc(x.id) + '">' + A.bub(v.icon) + '<span class="r-m"><span class="r-h">' + v.head + (v.note ? '<span class="nt">' + esc(v.note) + '</span>' : '') + '</span><small>' + esc(A.dayName(r.date) + ' · ' + S.book(r.book).name) + '</small></span><span class="r-a ' + v.cls + '">' + v.sign + C.fmt(r.amountFen) + '</span></button>' +
             '<div class="td-t">' + (x.del ? '<span>同一天有一笔一模一样的</span>' : I.svg('right', 16, 2.6) + toHtml(x)) + '</div><div class="td-a"><button class="btn s" data-act="tdNo" data-arg="' + esc(x.id) + '">' + no(x) + '</button><button class="btn s ink" data-act="tdYes" data-arg="' + esc(x.id) + '">' + yes(x) + '</button></div></div>';
         }).join('') + '</div>';
-      }).join('') + (l.length ? '' : '<div class="card empty">' + I.cat(96, 'sleep') + '<b>没有放错的</b><p>以后记错了地方，我会在首页说一声</p></div>') +
-      '<button class="card slim td-ai" data-act="tdAi">' + I.cat(40) + '<span><b>让' + esc(window.AI.name()) + '再翻一遍</b><small>看得更细，能照你说的挪</small></span>' + I.svg('right', 18) + '</button></div>' + (n > 1 ? '<div class="td-f"><button class="btn ink wide" data-act="tdAll">' + n + ' 笔有把握的，全照做</button></div>' : '');
+      }).join('') + (l.length ? '' : '<div class="card empty">' + I.face(96, 'sleep') + '<b>没有放错的</b><p>以后记错了地方，我会在首页说一声</p></div>') +
+      '<button class="card slim td-ai" data-act="tdAi">' + I.face(40) + '<span><b>让' + esc(window.AI.name()) + '再翻一遍</b><small>看得更细，能照你说的挪</small></span>' + I.svg('right', 18) + '</button></div>' + (n > 1 ? '<div class="td-f"><button class="btn ink wide" data-act="tdAll">' + n + ' 笔有把握的，全照做</button></div>' : '');
     e.querySelector('.td-b').scrollTop = top;
   }
 
@@ -61,7 +61,7 @@
   function card(b) {
     var l = all().filter(function (x) { return S.find(x.id).book === b.id; }); if (!l.length) return '';
     var g = K.ORDER.map(function (k) { var n = l.filter(function (x) { return x.rule === k; }).length; return n ? { loan: '像借款', ask: '要问你', gift: '像人情', invest: '像投资', biz: '像生意', cat: '分类不对', dup: '像记重' }[k] + ' ' + n : ''; }).filter(Boolean);
-    return '<button class="card slim td-c" data-act="tidy">' + I.cat(44) + '<span><b>' + l.length + ' 笔好像放错了地方</b><span class="tgs">' + g.map(function (t) { return '<span class="tag cold">' + t + '</span>'; }).join('') + '</span></span><span class="go">看看' + I.svg('right', 16, 2.4) + '</span></button>';
+    return '<button class="card slim td-c" data-act="tidy">' + I.face(44) + '<span><b>' + l.length + ' 笔好像放错了地方</b><span class="tgs">' + g.map(function (t) { return '<span class="tag cold">' + t + '</span>'; }).join('') + '</span></span><span class="go">看看' + I.svg('right', 16, 2.4) + '</span></button>';
   }
   /** 刚记完的那一笔有没有放错：有就给提示条一句话和一个按钮 */
   function justNow(id) {

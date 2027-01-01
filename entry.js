@@ -65,7 +65,7 @@
   }
   function pad() {
     var op = /[+\-]/.test(E.expr), v = C.evalAmount(E.expr), d = dirOf();
-    $('enN').className = 'en-n ' + (d === 'in' ? 'up' : B().kind === 'invest' ? 'down' : '') + (E.expr.length > 9 ? ' sm' : '');
+    $('enN').className = 'en-n ' + A.tone(B().kind, d) + (E.expr.length > 9 ? ' sm' : '');
     $('enN').innerHTML = (op && !isNaN(v) ? '<small>= ' + C.yuan(v) + '</small>' : '') + '<b><i>¥</i>' + (E.expr || '0').replace(/-/g, '−') + '</b>';
     $('enD').textContent = E.date === A.today() ? '今天' : A.dayName(E.date).replace(/ 周.$/, '').replace(/^.* /, '');
   }

@@ -81,7 +81,7 @@
   A.on('spGo', function () { set({ t: 'span', from: P.from, to: P.to }); });
 
   // =====================================================
-  //  日历：整月的格子，花得越多墨越浓
+  //  日历：整月的格子，花得越多颜色越深
   // =====================================================
   function closeCal() { Q = null; A.closeFull('calv', closeCal); }
   A.on('calX', closeCal);
@@ -112,8 +112,8 @@
     var day = list.filter(function (r) { return r.date === Q.day; }), D = sum.days[Q.day] || { in: 0, out: 0 }, net = { loan: '进出相差', gift: '收送相差' }[k] || C.KINDS[k].net;
     e.innerHTML = '<div class="cv-h"><div class="bar"><button class="ib bk-x" data-act="calX" aria-label="返回">' + I.svg('left', 24) + '</button><b class="cv-n">日历</b><span class="sp"></span><button class="pill" data-act="books" aria-label="换账本，现在是' + esc(b.name) + '">' + I.color(C.KINDS[k].icon, 20) + '<b>' + esc(b.name) + '</b>' + I.svg('down', 16, 2.4) + '</button></div>' +
       '<div class="when">' + arrows({ t: 'month', ym: Q.ym }, 'calT', 'calS', '挑一个月') + '<span class="sp"></span>' + (Q.ym === t.slice(0, 7) && Q.day === t ? '' : '<button class="pg-b" data-act="calNow">回今天</button>') + '</div></div>' +
-      '<div class="cv-b"><div class="card cv-c"><div class="cds"><small>' + '日一二三四五六'.split('').join('</small><small>') + '</small>' + h + '</div><div class="g3">' + [['out', N.out], ['in', N.in]].map(function (o) { return '<div><small>' + o[1] + '</small><b>' + money(sum[o[0] + 'Fen']) + '</b></div>'; }).join('') + '<div><small>' + net + '</small><b class="' + (sum.net < 0 ? 'down' : 'up') + '">' + money(sum.net) + '</b></div></div></div>' +
-      '<div class="card day"><div class="d-h">' + A.dayHead(Q.day) + '<span class="d-s">' + (D.in ? '<em>' + N.in + ' ' + C.fmt(D.in) + '</em>' : '') + (D.out ? '<em>' + N.out + ' ' + C.fmt(D.out) + '</em>' : '') + '</span></div>' + (day.length ? day.map(function (r) { return A.row(r); }).join('') : '<p class="hint mid cv-0">这天没有账</p>') +
+      '<div class="cv-b"><div class="card cv-c"><div class="cds"><small>' + '日一二三四五六'.split('').join('</small><small>') + '</small>' + h + '</div><div class="g3">' + [['out', N.out], ['in', N.in]].map(function (o) { return '<div><small>' + o[1] + '</small><b class="' + A.tone(k, o[0]) + '">' + money(sum[o[0] + 'Fen']) + '</b></div>'; }).join('') + '<div><small>' + net + '</small><b class="' + A.tone(k, 'net', sum.net) + '">' + money(sum.net) + '</b></div></div></div>' +
+      '<div class="card day"><div class="d-h">' + A.dayHead(Q.day) + '<span class="d-s">' + (D.in ? '<em>' + N.in + '<b class="' + A.tone(k, 'in') + '">' + C.fmt(D.in) + '</b></em>' : '') + (D.out ? '<em>' + N.out + '<b class="' + A.tone(k, 'out') + '">' + C.fmt(D.out) + '</b></em>' : '') + '</span></div>' + (day.length ? day.map(function (r) { return A.row(r); }).join('') : '<p class="hint mid cv-0">这天没有账</p>') +
       (Q.day > t ? '' : '<button class="more" data-act="calAdd">' + I.svg('plus', 17, 2.4) + '记到这天</button>') + '</div></div>';
     e.querySelector('.cv-b').scrollTop = keep;
   };

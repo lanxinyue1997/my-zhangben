@@ -1,10 +1,10 @@
 /*
- * ai.js —— 小砚的聊天页：说一句、发截图、贴一串，都能记账；也能问账、改账
+ * ai.js —— 小砚的聊天页：说一句（打字或者直接发语音）、发截图、贴一串，都能记账；也能问账、改账
  * DeepSeek 的钥匙、聊天、记住的事只存在这部手机（yanji-ai-v1），不进备份。
  */
 (function () {
   'use strict';
-  var A = window.App, C = window.Core, S = window.Store, I = window.Icons, P = window.AiCore, $ = A.$, esc = A.esc;
+  var A = window.App, C = window.Core, S = window.Store, I = window.Icons, P = window.AiCore, V = window.Voice, $ = A.$, esc = A.esc;
   var KEY = 'yanji-ai-v1', BASE = 'https://api.deepseek.com', MODELS = ['deepseek-flash', 'deepseek-chat'], MANY = 10;
   var busy = false, setup = false, waiting = null, shots = [];
 
@@ -40,15 +40,15 @@
   }
   function told(msgs) {
     return msgs.slice(-8).map(function (m) {
-      if (m.role === 'user') return '主人：' + (m.pics ? '（发了截图）' : '') + str(m.text, 400);
+      if (m.role === 'user') return '主人：' + (m.pics ? '（发了截图）' : '') + (m.voice ? '（语音）' : '') + str(m.text, 400);
       var did = (m.acts || []).filter(function (a) { return !a.undone; }).map(function (a) { return a.label; });
       if (m.ids && m.ids.length) did.unshift('记了 ' + m.ids.length + ' 笔');
       return '你：' + [m.main].concat(m.points || [], m.reply, m.ask).filter(Boolean).join('；') + (did.length ? '（已经做了：' + did.join('；') + '）' : '') + (m.pend && !m.pend.done ? '（列给主人看了，还没点同意）' : '');
     }).join('\n');
   }
   function str(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; }
-  function think(text, past, pics) {
-    var c = cfg(), n = new Date(), rounds = 0, h = told(past), words = (h ? '前面说过（只作参考，做过的别再做）：\n' + h + '\n\n' : '') + '这次主人' + (pics.length ? '发来截图' + (text ? '，说：' + text : '，把该记的都记上') : '说：' + text);
+  function think(text, past, pics, voice) {
+    var c = cfg(), n = new Date(), rounds = 0, h = told(past), words = (h ? '前面说过（只作参考，做过的别再做）：\n' + h + '\n\n' : '') + '这次主人' + (pics.length ? '发来截图' + (text ? '，说：' + text : '，把该记的都记上') : voice ? '说（语音转的字，难免有同音错字：按读音和记账的意思理解；人名先对上账里有的人；金额拿不准就先问一句）：' + text : '说：' + text);
     return (function go(look) {
       var x = P.context(S, { today: A.today(), now: C.pad(n.getHours()) + ':' + C.pad(n.getMinutes()), cur: A.book().id, pic: pics.length, facts: c.facts, callName: c.callName, name: c.name, persona: c.persona, look: look });
       var body = { messages: [{ role: 'system', content: P.prompt(x) }, { role: 'user', content: pics.length ? [{ type: 'text', text: words }].concat(pics.map(function (u) { return { type: 'image_url', image_url: { url: u } }; })) : words }], response_format: { type: 'json_object' }, temperature: 0.2, max_tokens: 8000 };
@@ -132,15 +132,15 @@
   function packOld(a) { if (a.olds) a.olds = a.olds.map(function (o) { return [o[0], unpack(o[1])]; }); return a; }
 
   // ---------- 发 ----------
-  function send(text, again) {
+  function send(text, again, voice) {
     var ta = $('aiT'); text = String(text === undefined ? ta && ta.value || '' : text).trim();
     if (busy || (!text && !shots.length)) return;
     var pics = shots, c = cfg(), past = c.msgs.filter(function (m) { return !m.err; });
-    if (again) past.pop(); else { c.msgs.push({ role: 'user', text: text, pics: pics.reduce(function (a, s) { return a + s.urls.length; }, 0) ? pics.length : 0 }); put(c); }
-    shots = []; if (ta) { ta.value = ''; ta.style.height = ''; } tray();
+    if (again) { voice = (past[past.length - 1] || {}).voice; past.pop(); } else { c.msgs.push({ role: 'user', text: text, voice: voice || undefined, pics: pics.reduce(function (a, s) { return a + s.urls.length; }, 0) ? pics.length : 0 }); put(c); }
+    shots = []; if (ta) { ta.value = ''; ta.style.height = ''; } tray(); turn();
     var urls = []; pics.forEach(function (s) { urls = urls.concat(s.urls); });
     busy = true; body();
-    think(text, past, urls).then(function (r) {
+    think(text, past, urls, voice).then(function (r) {
       busy = false;
       var n = touch(r.items), big = n > MANY || r.plan && n > 0, d = big ? { ids: [], acts: [], dups: [] } : apply(r.items, urls.length);
       var m = { role: 'ai', main: r.main, points: r.points, reply: r.reply, ask: r.ask, next: r.next, skipped: r.skipped, ids: d.ids, acts: d.acts.map(packOld), dups: d.dups };
@@ -184,7 +184,7 @@
   A.on('aiFold', function (i) { edit(+i, function (m) { m.open = !m.open; }); });
 
   // ---------- 聊天页 ----------
-  function close() { setup = false; waiting = null; A.closeFull('ai', close); }
+  function close() { setup = false; waiting = null; V.rest(); A.closeFull('ai', close); }
   function open(o) {
     if (!$('ai')) { A.closeSheet(); A.skin('', A.full('ai', name(), close)); draw(); }
     if (o && (o.ask || o.files || o.text)) {
@@ -195,18 +195,34 @@
   function begin(o) { if (o.ask) send(o.ask); else if (o.files && o.files.length) addShots(o.files).then(function () { if (shots.length) send(o.text || ''); }); else if (o.text && $('aiT')) { $('aiT').value = o.text; $('aiT').focus(); } }
   function draw() {
     var e = $('ai'); if (!e) return; var ready = hasKey() && !setup;
-    e.innerHTML = '<div class="ai-h"><button class="ib" data-act="aiX" aria-label="返回">' + I.svg('left', 24) + '</button>' + I.cat(36, 'side') + '<b>' + esc(name()) + '</b><button class="ib" data-act="aiSet" aria-label="' + esc(name()) + '的设置">' + I.svg('gear', 22) + '</button></div><div class="ai-b" id="aiB"></div>' +
+    e.innerHTML = '<div class="ai-h"><button class="ib" data-act="aiX" aria-label="返回">' + I.svg('left', 24) + '</button>' + I.face(36, 'side') + '<b>' + esc(name()) + '</b><button class="ib" data-act="aiSet" aria-label="' + esc(name()) + '的设置">' + I.svg('gear', 22) + '</button></div><div class="ai-b" id="aiB"></div>' +
       (ready ? '<div class="ai-f"><div class="ws" id="aiW">' + ['帮我梳理一下账单', '这个月花了多少', '点评一下这个月', '比上个月怎么样', '谁还欠我钱'].map(function (t) { return '<button class="chip" data-act="aiSay" data-arg="' + t + '">' + t + '</button>'; }).join('') + '</div><div class="tray" id="aiR"></div>' +
-        '<div class="ai-i"><button class="ib pic" data-act="aiPic" aria-label="发截图">' + I.svg('image', 24) + '</button><textarea id="aiT" rows="1" maxlength="6000" enterkeyhint="send" placeholder="午饭 32，打车 18" aria-label="说一句"></textarea><button class="snd" data-act="aiSend" aria-label="发送">' + I.svg('send', 21) + '</button></div><input type="file" id="aiP" accept="image/*" multiple hidden></div>' : '');
+        '<div class="ai-i" id="aiI"><button class="ib pic" data-act="aiPic" aria-label="发截图">' + I.svg('image', 24) + '</button><textarea id="aiT" rows="1" maxlength="6000" enterkeyhint="send" placeholder="打字，或者按住话筒说" aria-label="说一句"></textarea><div class="vo" id="aiV" hidden><button class="ib" data-act="aiVx" aria-label="不发了">' + I.svg('x', 22, 2.4) + '</button><div class="vo-w" aria-hidden="true">' + Array(27).join('<i></i>') + '</div><small role="status"></small></div><button class="snd" id="aiG"></button></div><input type="file" id="aiP" accept="image/*" multiple hidden></div>' : '');
     body(); tray();
     if (!ready) return;
     $('aiP').onchange = function () { var f = [].slice.call(this.files || []); this.value = ''; addShots(f); };
-    var ta = $('aiT'); ta.oninput = function () { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 130) + 'px'; };
+    turn(); V.mark(); V.bind($('aiG'), mic, { draw: talk, wave: wave }, function (t, sec) { send(t, false, sec); });
+    $('aiG').addEventListener('click', function () { if (!mic() && !V.busy()) send(); });
+    var ta = $('aiT'); ta.oninput = function () { turn(); ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 130) + 'px'; };
     ta.onkeydown = function (k) { if (k.key === 'Enter' && !k.shiftKey && !k.isComposing) { k.preventDefault(); send(); } };
   }
   A.on('aiX', close);
   A.on('aiSay', function (t) { send(t); });
-  A.on('aiSend', function () { send(); });
+  // 右边那颗圆按钮：没打字时是话筒，打了字就是发送
+  var phase = '';
+  function mic() { var t = $('aiT'); return !!phase || !shots.length && !(t && t.value.trim()); }
+  function turn() {
+    var g = $('aiG'); if (!g) return; var k = phase ? phase === 'hear' ? 'wait' : 'rec' : mic() ? 'mic' : 'send'; if (g.dataset.k === k) return; g.dataset.k = k;
+    g.innerHTML = k === 'rec' ? I.svg('send', 21) : k === 'wait' ? '<i></i>' : I.svg(k, k === 'mic' ? 24 : 21); g.setAttribute('aria-label', k === 'mic' ? '按住说话' : k === 'rec' ? '说完了，发送' : k === 'wait' ? '在认字' : '发送');
+  }
+  function talk(s) {
+    var was = phase; phase = s === 'up' ? 'on' : s; var v = $('aiV'), t = $('aiT'); if (!v) return; if (phase && !was && document.activeElement === t) t.blur();
+    $('aiI').classList.toggle('rec', !!phase); v.hidden = !phase; v.className = 'vo ' + s; turn();
+    if (phase && !was) { wave([], 0); }
+    v.querySelector('small').textContent = { open: '在开话筒…', on: V.hold() ? '松开就发，上滑不发' : '说完点右边', up: '松开就不发了', hear: '在认字…' }[s] || '';
+  }
+  function wave(l, s) { var v = $('aiV'); if (!v) return; var b = v.querySelectorAll('.vo-w i'); for (var i = 0; i < b.length; i++) { var x = l[l.length - b.length + i]; b[i].style.height = Math.round(4 + (x || 0) * 19) + 'px'; } if (phase === 'on' && s >= 50) v.querySelector('small').textContent = '还能说 ' + Math.max(0, Math.ceil(60 - s)) + ' 秒'; }
+  A.on('aiVx', function () { V.cancel(); });
   A.on('aiPic', function () { if (!busy) $('aiP').click(); });
   A.on('aiRe', function (i) { var c = cfg(), m = c.msgs[+i]; if (!m || busy) return; c.msgs.splice(+i, 1); put(c); send(m.retry, true); });
 
@@ -228,7 +244,7 @@
     });
   }
   function tray() {
-    var t = $('aiR'); if (!t) return; t.hidden = !shots.length;
+    var t = $('aiR'); if (!t) return; t.hidden = !shots.length; turn();
     t.innerHTML = shots.map(function (s, i) { return '<span class="sh"><img src="' + s.urls[0] + '" alt="截图 ' + (i + 1) + '"><button data-act="aiShX" data-arg="' + i + '" aria-label="去掉这张">' + I.svg('x', 14, 2.6) + '</button></span>'; }).join('') + (shots.length ? '<small>' + (shots.some(function (s) { return s.cut; }) ? '太长了，只看前面一截' : '直接发，或者补一句话') + '</small>' : '');
   }
   A.on('aiShX', function (i) { shots.splice(+i, 1); tray(); });
@@ -247,7 +263,7 @@
     return '<div class="rcs"><div class="rc-h"><b>' + l.length + ' 笔</b><small>' + (s.n ? (s.outFen + s.putFen ? '出去 ' + C.yuan(s.outFen + s.putFen) : '') + (s.inFen + s.shareFen ? ' 进来 ' + C.yuan(s.inFen + s.shareFen) : '') : '都撤销了') + '</small><button class="btn s" data-act="aiAll" data-arg="' + i + '">' + (s.n ? '全撤销' : '全找回来') + '</button></div>' + (m.open ? l : l.slice(0, 3)).map(card).join('') + '<button class="more" data-act="aiFold" data-arg="' + i + '">' + (m.open ? '收起' : '看全部 ' + l.length + ' 笔') + I.svg('down', 16) + '</button></div>';
   }
   function bubble(m, i, last) {
-    if (m.role === 'user') return '<div class="ms me"><div class="bb">' + (m.pics ? '<span class="pc">' + I.svg('image', 17) + m.pics + ' 张截图</span>' : '') + esc(m.text) + '</div></div>';
+    if (m.role === 'user') return '<div class="ms me"><div class="bb">' + (m.pics ? '<span class="pc">' + I.svg('image', 17) + m.pics + ' 张截图</span>' : '') + (m.voice ? '<span class="pc vc">' + I.svg('mic', 16) + m.voice + '″</span>' : '') + esc(m.text) + '</div></div>';
     var h = m.main ? '<div class="bb ' + (m.err ? 'er' : 'mn') + '">' + hot(m.main) + (m.err && m.retry && last ? '<button class="btn s" data-act="aiRe" data-arg="' + i + '">再试一次</button>' : '') + '</div>' : '';
     h += cards(m, i);
     var ac = (m.acts || []).map(function (a, k) { return '<div class="ac' + (a.undone ? ' gone' : '') + '">' + I.svg('check', 16, 2.4) + '<span>' + esc(a.label) + '</span>' + (a.undone ? '<small>撤销了</small>' : '<button class="btn s" data-act="aiUn" data-arg="' + i + '|' + k + '">撤销</button>') + '</div>'; }), left = (m.acts || []).filter(function (a) { return !a.undone; }).length;
@@ -259,14 +275,14 @@
     if (m.pend && m.pend.done !== 'yes') h += '<div class="bb pl"><b>' + (m.pend.done === 'no' ? '没动' : '要动 ' + touch(m.pend.items || []) + ' 笔，不想动的点掉勾') + '</b>' + (m.pend.done ? '' : picks(m, i)) + '</div>';
     if (m.ask) h += '<div class="bb">' + hot(m.ask) + '</div>';
     if (last && !busy && (m.next || []).length) h += '<div class="nx">' + m.next.map(function (t) { return '<button class="chip" data-act="aiSay" data-arg="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>';
-    return '<div class="ms">' + I.cat(34, m.err ? 'sleep' : 'side') + '<div class="mc">' + h + '</div></div>';
+    return '<div class="ms">' + I.face(34, m.err ? 'sleep' : 'side') + '<div class="mc">' + h + '</div></div>';
   }
   function body() {
     var b = $('aiB'); if (!b) return;
     if (!hasKey() || setup) { b.innerHTML = keyHtml(); bindKey(); return; }
     var c = cfg();
-    b.innerHTML = (c.msgs.length ? '' : '<div class="hi">' + I.cat(112, 'side') + '<b>说吧，要记什么</b><ul><li>“午饭 32，打车 18”</li><li>“小王结婚随了 600”</li><li>把付款截图发给我</li><li>“帮我梳理一下账单”</li></ul></div>') +
-      c.msgs.map(function (m, i) { return bubble(m, i, i === c.msgs.length - 1); }).join('') + (busy ? '<div class="ms">' + I.cat(34, 'busy') + '<div class="mc"><div class="bb ty"><i></i><i></i><i></i></div></div></div>' : '');
+    b.innerHTML = (c.msgs.length ? '' : '<div class="hi"><span class="hi-p"><i class="tape"></i><img src="img/yan-full.webp" alt="" draggable="false"></span><b>说吧，要记什么</b><ul><li>' + I.svg('mic', 17) + '午饭 32，打车 18</li><li>' + I.svg('mic', 17) + '小王结婚随了 600</li><li>' + I.svg('image', 17) + '付款截图，直接发我</li></ul></div>') +
+      c.msgs.map(function (m, i) { return bubble(m, i, i === c.msgs.length - 1); }).join('') + (busy ? '<div class="ms">' + I.face(34, 'busy') + '<div class="mc"><div class="bb ty"><i></i><i></i><i></i></div></div></div>' : '');
     b.scrollTop = b.scrollHeight;
     var l = b.querySelectorAll('.ms'), e = l[l.length - 1];   // 答案比屏幕长：停在结论那里
     if (e && !e.classList.contains('me')) { var up = b.getBoundingClientRect().top - e.getBoundingClientRect().top + 10; if (up > 0) b.scrollTop -= up; }
@@ -274,8 +290,8 @@
 
   // ---------- 钥匙和设置 ----------
   function keyHtml() {
-    return '<div class="card key">' + I.cat(84, 'side') + '<h2>先给我一把 DeepSeek 的钥匙</h2><ol><li>浏览器打开 <b>platform.deepseek.com</b>，登录</li><li>「充值」里有余额就行，用多少扣多少</li><li>「API keys」里创建一个，复制 <b>sk-</b> 开头那串</li></ol><label class="fd">钥匙<input id="aiK" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-…"></label><button class="btn ink wide" id="aiKy">连上</button>' + (setup ? '<button class="btn wide ghost" data-act="aiKx">不换了</button>' : '') +
-      '<p class="hint">钥匙只存在这部手机里，备份里也没有。你说的话、发的截图和账，会发给 DeepSeek，它看了才能记、才能算。</p></div>';
+    return '<div class="card key">' + I.face(84, 'side') + '<h2>先给我一把 DeepSeek 的钥匙</h2><ol><li>浏览器打开 <b>platform.deepseek.com</b>，登录</li><li>「充值」里有余额就行，用多少扣多少</li><li>「API keys」里创建一个，复制 <b>sk-</b> 开头那串</li></ol><label class="fd">钥匙<input id="aiK" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-…"></label><button class="btn ink wide" id="aiKy">连上</button>' + (setup ? '<button class="btn wide ghost" data-act="aiKx">不换了</button>' : '') +
+      '<p class="hint">钥匙只存在这部手机里，备份里也没有。你打的字、发的截图和账，会发给 DeepSeek，它看了才能记、才能算。语音先在手机里变成字，声音不发出去。</p></div>';
   }
   A.on('aiKx', function () { setup = false; draw(); });
   function bindKey() {
@@ -290,7 +306,7 @@
     var c = cfg(); if (!c.key) { open(); return; }
     A.sheet('<h3>' + esc(name()) + '</h3><div class="duo-f"><label class="fd">它叫什么<input id="asM0" maxlength="6" autocomplete="off" placeholder="小砚" value="' + esc(c.name) + '"></label><label class="fd">怎么称呼你<input id="asN" maxlength="12" autocomplete="off" placeholder="不填就说「你」" value="' + esc(c.callName) + '"></label></div><label class="fd">它的人设<textarea id="asT" rows="5" maxlength="2000" placeholder="是谁、什么脾气、怎么说话。空着就是嘴硬心软的小砚">' + esc(c.persona) + '</textarea></label>' +
       '<div class="fd">它记住的事' + (c.facts.length ? '<div class="fx">' + c.facts.map(function (f, i) { return '<span>' + esc(f) + '<button class="ib s" data-act="asF" data-arg="' + i + '" aria-label="忘掉">' + I.svg('x', 16) + '</button></span>'; }).join('') + '</div>' : '<p class="hint">对它说“记住，猫粮算宠物”，以后就照办</p>') + '</div>' +
-      '<button class="btn ink wide" id="asY">保存</button><details><summary>更多</summary><label class="fd">型号（空着就自动挑）<input id="asM" autocomplete="off" value="' + esc(c.model) + '"></label><label class="fd">接口地址（空着就是官方的）<input id="asB" autocomplete="off" placeholder="' + BASE + '" value="' + esc(c.base) + '"></label><div class="two"><button class="btn" data-act="asC">清空聊天</button><button class="btn" data-act="asK">换钥匙</button></div><button class="btn wide ghost down" data-act="asX">删掉钥匙</button></details>', { tall: 1 });
+      '<button class="btn ink wide" id="asY">保存</button><details><summary>更多</summary><label class="fd">型号（空着就自动挑）<input id="asM" autocomplete="off" value="' + esc(c.model) + '"></label><label class="fd">接口地址（空着就是官方的）<input id="asB" autocomplete="off" placeholder="' + BASE + '" value="' + esc(c.base) + '"></label><div class="two"><button class="btn" data-act="asC">清空聊天</button><button class="btn" data-act="asK">换钥匙</button></div>' + (V.has() ? '<button class="btn wide" data-act="asV">删掉语音包，腾出 ' + V.MB + ' MB</button>' : '') + '<button class="btn wide ghost down" data-act="asX">删掉钥匙</button></details>', { tall: 1 });
     $('asY').onclick = function () {
       var b = $('asB').value.trim(); if (b && !/^https:\/\/[^\s]+$/.test(b)) { A.toast('接口地址要 https:// 开头'); return; }
       var d = cfg(); d.callName = $('asN').value.trim(); d.name = $('asM0').value.trim(); d.persona = $('asT').value.trim(); if (!d.persona) delete d.says; d.model = $('asM').value.trim(); d.base = b; if (!d.model) delete d.okModel; put(d); A.closeSheet(); if ($('ai')) draw(); A.refresh(); A.toast('存好了');
@@ -298,6 +314,7 @@
   });
   A.on('asF', function (i) { var c = cfg(); c.facts.splice(+i, 1); put(c); A.run('aiSet'); });
   A.on('asC', function () { A.ask('清空聊天？', '账不会动，只清掉说过的话。', '清空', function () { var c = cfg(); c.msgs = []; put(c); body(); A.toast('清空了'); }); });
+  A.on('asV', function () { A.ask('删掉语音包？', '腾出 ' + V.MB + ' MB。下次想用语音，要重新下一次。', '删掉', function () { V.drop().then(function () { A.toast('删掉了'); }); }); });
   A.on('asK', function () { A.closeSheet(); setup = true; if ($('ai')) draw(); else open(); });
   A.on('asX', function () { A.ask('删掉钥匙？', '删了就不能说话记账了，要用再填。', '删掉', function () { var c = cfg(); delete c.key; put(c); if ($('ai')) draw(); A.refresh(); }, true); });
 

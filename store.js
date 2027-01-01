@@ -87,8 +87,9 @@
   function books() { return data.books.filter(function (b) { return !b.deleted; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }); }
   function book(id) { return data.books.find(function (b) { return b.id === id; }) || null; }
   function bookOfKind(kind) { return books().filter(function (b) { return b.kind === kind; })[0] || null; }
-  function addBook(name, kind) {
+  function addBook(name, kind, cover) {
     var b = { id: uid('b_'), name: String(name).trim().slice(0, 10), kind: C.KINDS[kind] ? kind : 'plain', ts: Date.now(), order: data.books.reduce(function (a, x) { return Math.max(a, x.order || 0); }, 0) + 1 };
+    if (cover) b.cover = cover;
     data.books.push(b); save();
     return b;
   }
@@ -155,6 +156,8 @@
     return !!(r && typeof r.id === 'string' && typeof r.book === 'string' && (r.dir === 'in' || r.dir === 'out') && typeof r.cat === 'string' &&
       Number.isSafeInteger(r.amountFen) && r.amountFen > 0 && C.isDate(r.date));
   }
+  // 封面只认两种：自带封面的名字，或者一张小照片。别的一律不要（导入的文件不一定可信）
+  function okCover(c) { return typeof c === 'string' && (/^[a-z]{1,12}$/.test(c) || /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]{100,120000}$/.test(c)); }
   /** 看一眼要导入的文件：几笔、哪天到哪天、每本多少。有问题就说清楚，不动现在的账 */
   function parseBackup(text) {
     var d; try { d = JSON.parse(String(text).replace(/^\ufeff/, '')); } catch (e) { return { error: '这个文件打不开，不是砚记的备份' }; }
@@ -164,6 +167,7 @@
     lv.forEach(function (r) { byBook[r.book] = (byBook[r.book] || 0) + 1; });
     d.records = ok;
     d.books = d.books.filter(function (b) { return b && typeof b.id === 'string' && b.name && C.KINDS[b.kind]; });
+    d.books.forEach(function (b) { if (b.cover !== undefined && !okCover(b.cover)) delete b.cover; });
     d.cats = (d.cats || []).filter(function (c) { return c && typeof c.id === 'string' && c.name && c.scope; });
     var per = d.persona && typeof d.persona === 'object' ? d.persona : null; delete d.persona;   // 小砚的人设跟着文件来，不和账存在一起
     return {

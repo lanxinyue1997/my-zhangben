@@ -1,5 +1,5 @@
 /*
- * icons.js —— 图标和黑猫。
+ * icons.js —— 图标和小砚的头像。
  * Icons.svg(名字, 大小)：单色线条，跟着文字颜色走；Icons.color(名字, 大小)：彩色分类图标；Icons.cat(大小, 心情)：坐在月亮里的小砚
  */
 (function (root) {
@@ -12,6 +12,7 @@
     del: '<path d="M9 6h11v12H9l-6-6z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/>',
     cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
+    lock: '<rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>',
     trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/><path d="M10 11v5M14 11v5"/>',
     spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
@@ -29,7 +30,7 @@
     search: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500"/>',
     right: '<path d="M9 5l7 7-7 7"/>',
     left: '<path d="M15 5l-7 7 7 7"/>',
-    cat: '<path d="M5 20c-1-6 0-10 1-15l4.500 3.200h3L18 5c1 5 2 9 1 15z"/><path d="M9.200 13.500v.6M14.800 13.500v.6M10.800 17c.8.7 1.600.7 2.400 0"/>',
+    fox: '<path d="M4 3.500c-.8 5 0 8.300 1.700 11L12 20.500l6.300-6C20 11.800 20.800 8.500 20 3.500l-4.600 3.700c-2.100-.8-4.700-.8-6.800 0z"/><path d="M8.800 12.300v.6M15.200 12.300v.6M11 16.800l1 .8 1-.8"/>',
     image: '<rect x="3.500" y="4.500" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.600"/><path d="M4 17l4.500-4 3.500 3 3-2.500L20 17"/>',
     export: '<path d="M12 15V4M8 7.500L12 3.500l4 4M5 13v4.500A2.500 2.500 0 0 0 7.500 20h9a2.500 2.500 0 0 0 2.500-2.500V13"/>',
     import: '<path d="M12 4v11M8 11.500l4 4 4-4M5 13v4.500A2.500 2.500 0 0 0 7.500 20h9a2.500 2.500 0 0 0 2.500-2.500V13"/>',
@@ -129,24 +130,8 @@
     best = top > 0.25 ? best : [120, 130, 140];
     return (TINT[name] = 'rgb(' + best.map(function (x) { return Math.round(255 - (255 - x) * 0.14); }).join(',') + ')');
   }
-  var n = 0;
-  /** mood：side（斜着眼看你，平时）/ happy（眯眼笑）/ busy（低头算账）/ sleep（打盹） */
-  function cat(size, mood) {
-    var id = 'mn' + (++n), EYE = {
-      side: '<path d="M31 50.500c0-5 3-7 7-7s7 2 7 7c0 4-3 6.500-7 6.500s-7-2.500-7-6.500zM51 50.500c0-5 3-7 7-7s7 2 7 7c0 4-3 6.500-7 6.500s-7-2.500-7-6.500z" fill="#ffe7a3"/><ellipse cx="41.300" cy="50.500" rx="2.700" ry="4.600" fill="#1d2733"/><ellipse cx="61.300" cy="50.500" rx="2.700" ry="4.600" fill="#1d2733"/><path d="M29.500 46.500l16.500-1.500M66.500 46.500L50 45" stroke="#28333f" stroke-width="4.600" stroke-linecap="round"/><circle cx="42.300" cy="49" r="1.100" fill="#fff"/><circle cx="62.300" cy="49" r="1.100" fill="#fff"/>',
-      happy: '<path d="M32 52c2-5 10-5 12 0M52 52c2-5 10-5 12 0" fill="none" stroke="#ffe7a3" stroke-width="3.200" stroke-linecap="round"/><ellipse cx="31" cy="58" rx="4.500" ry="2.500" fill="#e2776a" opacity=".75"/><ellipse cx="65" cy="58" rx="4.500" ry="2.500" fill="#e2776a" opacity=".75"/>',
-      busy: '<ellipse cx="38" cy="51" rx="7" ry="6" fill="#ffe7a3"/><ellipse cx="58" cy="51" rx="7" ry="6" fill="#ffe7a3"/><ellipse cx="38" cy="54" rx="2.700" ry="3.200" fill="#1d2733"/><ellipse cx="58" cy="54" rx="2.700" ry="3.200" fill="#1d2733"/>',
-      sleep: '<path d="M32 50c2 4 10 4 12 0M52 50c2 4 10 4 12 0" fill="none" stroke="#ffe7a3" stroke-width="3" stroke-linecap="round"/>'
-    };
-    return '<svg class="cat" width="' + size + '" height="' + size + '" viewBox="0 0 96 96" aria-hidden="true"><defs><clipPath id="' + id + '"><circle cx="48" cy="48" r="46"/></clipPath></defs>' +
-      '<circle cx="48" cy="48" r="46" fill="#f2b950"/><circle cx="26" cy="22" r="7" fill="#e5a437" opacity=".6"/><circle cx="76" cy="34" r="4.500" fill="#e5a437" opacity=".6"/><circle cx="17" cy="50" r="3.500" fill="#e5a437" opacity=".6"/>' +
-      '<g clip-path="url(#' + id + ')"><path d="M76 96c12-6 14-20 6-26-3-2-7 1-5 5 3 6 0 12-9 17z" fill="#28333f"/><path d="M20 100c0-22 12-32 28-32s28 10 28 32z" fill="#28333f"/>' +
-      '<path d="M22 50c-2-12-1-22 2-31 1-3 4-3 6-1l10 9c5-1.300 11-1.300 16 0l10-9c2-2 5-2 6 1 3 9 4 19 2 31 0 13-11 21-26 21s-26-8-26-21z" fill="#28333f"/>' +
-      '<path d="M27 24l7 7-8 6zM69 24l-7 7 8 6z" fill="#b9655c"/>' + (EYE[mood] || EYE.side) +
-      '<path d="M46 59.500h4l-2 2.400z" fill="#e2877a"/><path d="M44 64c1.500 1.500 3 1.300 4 0 1 1.300 2.500 1.500 4 0" fill="none" stroke="#8c97a3" stroke-width="1.700" stroke-linecap="round"/>' +
-      '<path d="M24 58l-9-1.500M24 62l-8 2M72 58l9-1.500M72 62l8 2" stroke="#8c97a3" stroke-width="1.300" stroke-linecap="round"/>' +
-      '<path d="M41 74c3 4 11 4 14 0l-7 7z" fill="#d0503f"/><circle cx="48" cy="79" r="3" fill="#ffe08a"/></g></svg>';
-  }
-  root.Icons = { svg: svg, color: color, tint: tint, cat: cat, POOL: POOL, has: function (k) { return !!C[k]; } };
+  /** 小砚的脸。mood：side 平时 / busy 在想（同一张）/ happy 笑 / sleep 没事干（同一张） */
+  function face(size, mood) { return '<img class="cat" src="img/yan-' + (mood === 'happy' || mood === 'sleep' ? 'b' : 'a') + '.webp" width="' + size + '" height="' + size + '" alt="" draggable="false">'; }
+  root.Icons = { svg: svg, color: color, tint: tint, face: face, POOL: POOL, has: function (k) { return !!C[k]; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Icons;
 })(typeof window !== 'undefined' ? window : globalThis);

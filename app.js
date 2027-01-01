@@ -3,7 +3,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 'v3';
+  var VERSION = 'v4';
   var C = window.Core, S = window.Store, I = window.Icons, UI_KEY = 'yanji-ui-v1';
   var $ = function (id) { return document.getElementById(id); };
   var ui = {};
@@ -24,6 +24,10 @@
 
   // ---------- 显示 ----------
   function money(fen, sign) { return (fen < 0 ? '-' : sign && fen > 0 ? '+' : '') + '<i>¥</i>' + C.fmt(fen); }
+  /** 钱的颜色：花出去玫红、进来绿、剩下橙；投资按股市的习惯，赚红亏绿。which：in / out / net（net 要给数） */
+  function tone(kind, which, v) { return kind === 'invest' ? (which === 'net' ? (v < 0 ? 'down' : 'up') : which === 'in' ? 'up' : 'down') : which === 'net' ? (v < 0 ? 't-o' : 't-n') : which === 'in' ? 't-i' : 't-o'; }
+  /** 同样的颜色，给柱子、槽、小方块用：o 玫红 / i 绿 / n 橙 */
+  function fill(kind, which, v) { return { up: 'o', down: 'i', 't-o': 'o', 't-i': 'i', 't-n': 'n' }[tone(kind, which, v)]; }
   function bub(icon, size) { return '<span class="bub" style="--t:' + I.tint(icon) + '">' + I.color(icon, size || 26) + '</span>'; }
   /** 一个人：带头像的椭圆标签。头像颜色跟着名字走，同一个人到哪儿都是同一个颜色 */
   function who(name, cls) {
@@ -48,12 +52,11 @@
     if (k === 'loan') t = { borrow: '借了 ' + (r.who || '别人') + ' 的钱', repay: '还了 ' + (r.who || '别人') + ' 的钱', lend: (r.who || '别人') + ' 借了我的钱', collect: (r.who || '别人') + ' 还了我的钱' }[r.cat] || t;
     else if (k === 'gift') { t = r.who || c[1]; sub = (r.who ? c[1] : '') + (r.note ? (r.who ? ' · ' : '') + r.note : ''); }
     else if (k === 'invest' && r.who) { t = r.who; sub = c[1] + (r.note ? ' · ' + r.note : ''); }
-    var good = k === 'invest' || k === 'biz' ? r.dir === 'in' : r.dir === 'in';
-    return { icon: c[2], title: t, head: head, note: r.note || '', sub: sub, sign: r.dir === 'in' ? '+' : '-', cls: k === 'invest' ? (r.dir === 'in' ? 'up' : 'down') : good ? 'up' : '' };
+    return { icon: c[2], title: t, head: head, note: r.note || '', sub: sub, sign: r.dir === 'in' ? '+' : '-', cls: tone(k, r.dir) };
   }
   function row(r, o) {
     var v = view(r);
-    return '<button class="row" data-act="edit" data-arg="' + esc(r.id) + '">' + bub(v.icon) + (o && o.no ? '<span class="no">' + o.no + '</span>' : '') + '<span class="r-m"><span class="r-h">' + v.head + (v.note ? '<span class="nt">' + esc(v.note) + '</span>' : '') + '</span>' +
+    return '<button class="row" data-act="edit" data-arg="' + esc(r.id) + '">' + bub(v.icon) + (o && o.no ? '<span class="no n' + o.no + '">' + o.no + '</span>' : '') + '<span class="r-m"><span class="r-h">' + v.head + (v.note ? '<span class="nt">' + esc(v.note) + '</span>' : '') + '</span>' +
       (o && o.meta ? '<small>' + esc(o.meta(r)) + '</small>' : '') + '</span><span class="r-a ' + v.cls + '">' + v.sign + C.fmt(r.amountFen) + '</span></button>';
   }
   function seg(act, cur, items, cls) {
@@ -126,7 +129,7 @@
   window.addEventListener('error', function (e) { S.logError({ ts: Date.now(), ver: VERSION, msg: String(e.message).slice(0, 200), where: (e.filename || '').split('/').pop() + ':' + e.lineno }); });
 
   // ---------- 翻页 ----------
-  var TABS = [['list', 'list', '明细'], ['ai', 'spark', 'AI 记'], ['add', 'plus', '记一笔'], ['stat', 'chart', '统计'], ['mine', 'cat', '我的']];
+  var TABS = [['list', 'list', '明细'], ['ai', 'spark', 'AI 记'], ['add', 'plus', '记一笔'], ['stat', 'chart', '统计'], ['mine', 'fox', '我的']];
   function tabbar() {
     $('tabbar').innerHTML = TABS.map(function (t) {
       if (t[0] === 'add') return '<button class="t-add" data-act="add" aria-label="记一笔"><span>' + I.svg('plus', 30, 2.4) + '</span></button>';
@@ -149,8 +152,8 @@
     pages[state.page]($('page-' + state.page)); if (A.calendar) A.calendar();
   }
   /** 一本一个颜色：换了账本，顶上和手机状态栏跟着变，不会记错本 */
-  var SKIN = { gift: '#55252d', invest: '#17474a', loan: '#3d345c', biz: '#1c4566', plain: '#4a3d2c' };
-  function skin(k, e) { (e || document.body).dataset.kind = k; document.querySelector('meta[name=theme-color]').content = SKIN[k] || '#2b3a4c'; }
+  var SKIN = { gift: '#ffbdb2', invest: '#b5ead2', loan: '#d9cbfb', biz: '#b9dffc', plain: '#ffdf9c' };
+  function skin(k, e) { (e || document.body).dataset.kind = k; document.querySelector('meta[name=theme-color]').content = SKIN[k] || '#ffc2cf'; }
   on('page', go);
   on('add', function () { window.Entry.open(); });
   on('edit', function (id) { var r = S.find(id); if (r && !r.deleted) window.Entry.open({ edit: r }); });
@@ -174,7 +177,7 @@
       function show() {
         if (!reg.waiting || !navigator.serviceWorker.controller || $('upd')) return;
         var d = document.createElement('div'); d.className = 'upd'; d.id = 'upd';
-        d.innerHTML = I.cat(38, 'happy') + '<span><b>有新版本了</b><small>账都还在，点一下就换上</small></span><button class="btn ink">刷新</button>';
+        d.innerHTML = I.face(38, 'happy') + '<span><b>有新版本了</b><small>账都还在，点一下就换上</small></span><button class="btn ink">刷新</button>';
         d.querySelector('button').onclick = function () { want = true; if (reg.waiting) reg.waiting.postMessage('skip'); else location.reload(); };
         document.body.appendChild(d);
       }
@@ -193,7 +196,7 @@
 
   window.App = Object.assign(A, {
     VERSION: VERSION, $: $, esc: esc, on: on, run: run, state: state, ui: ui, saveUi: saveUi, pages: pages, today: today, book: book, setBook: setBook, records: records, defRange: defRange,
-    money: money, bub: bub, who: who, dayHead: dayHead, skin: skin, pressed: pressed, dayName: dayName, view: view, row: row, seg: seg, sheet: sheet, closeSheet: closeSheet, full: full, closeFull: closeFull, ask: ask,
+    money: money, tone: tone, fill: fill, bub: bub, who: who, dayHead: dayHead, skin: skin, pressed: pressed, dayName: dayName, view: view, row: row, seg: seg, sheet: sheet, closeSheet: closeSheet, full: full, closeFull: closeFull, ask: ask,
     toast: toast, hideToast: hideToast, guard: guard, go: go, refresh: refresh, start: start
   });
 })();
