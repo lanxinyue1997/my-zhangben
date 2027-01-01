@@ -57,13 +57,8 @@
   // =====================================================
   A.pages.list = function (el) {
     var b = A.book(), k = b.kind, list = A.records().sort(C.byDateDesc), sum = C.summary(list), head = '', note, body = '', T = '<i class="tape"></i>';
-    if (k === 'loan') {
-      var all = A.records({ t: 'all' }).sort(C.byDateDesc), L = C.loans(all);
-      note = '<div class="hero"><div class="h-l"><div class="h-lbl">别人还欠我</div><div class="h-num t-n">' + money(L.owedFen) + '</div></div>' + catBtn('side') + '</div>' +
-        '<div class="h-stats two">' + cell('我还欠别人', money(L.oweFen), 't-o', 'b-o') + cell('没清的', (L.owed.length + L.owe.length) + '<u>人</u>') + '</div>' + (L.owedFen + L.oweFen ? '<div class="tug" role="img" aria-label="别人欠我的和我欠别人的，谁长谁多">' + (L.owedFen ? '<i class="wo" style="flex:' + Math.max(L.owedFen, L.oweFen * 0.03) + '"></i>' : '') + (L.oweFen ? '<i style="flex:' + Math.max(L.oweFen, L.owedFen * 0.03) + '"></i>' : '') + '</div>' : '');
-      body = loanCards(L) + days(all);
-      list = all;
-    } else {
+    if (k === 'loan') { window.Loan.list(el); return; }
+    {
       var h = hero(b, sum, list);
       head = A.pager(); note = '<div class="hero"><div class="h-l"><div class="h-lbl">' + h[0] + '</div><div class="h-num ' + h[2] + (h[1].length > 21 ? ' lg' : '') + '">' + h[1] + '</div></div>' + catBtn(st.range.t === 'month' && sum.net > 0 && sum.outFen ? 'happy' : 'side') + '</div>' +
         (k === 'daily' || k === 'plain' ? '<button class="say" data-act="poke">' + esc(quip(b, sum)) + '</button>' : '') + '<div class="h-stats">' + h[3].join('') + '</div>' + moons(b, sum);
@@ -94,7 +89,7 @@
         return h + '<button class="row mon" data-act="month" data-arg="' + m + '"><span class="d-n"><b>' + Number(m.slice(5)) + '</b><span>月<small>' + ms[m] + ' 笔</small></span></span><span class="r-m">' + bar(d.out, 'out', '-') + bar(d.in, 'in', '+') + '</span>' + I.svg('right', 18) + '</button>';
       }).join('') + '</div>';
     }
-    var out = '', cur = null, D = A.book().kind === 'loan' ? null : C.summary(list).days;
+    var out = '', cur = null, D = C.summary(list).days;
     list.forEach(function (r) {
       if (r.date !== cur) {
         if (cur) out += '</div>';
@@ -132,19 +127,10 @@
     return '<div class="card cap"><div class="c-h"><h2>我投的钱</h2><span class="tag ' + (left > 0 ? 'ok' : 'cold') + '">' + (left > 0 ? '还差 ' + C.yuan(left) + ' 拿回本' : sum.putFen ? '回本了，多拿 ' + C.yuan(-left) : '') + '</span></div>' +
       '<div class="jar"><i style="width:' + Math.max(p * 100, sum.shareFen ? 4 : 0) + '%"></i><b>' + Math.floor(p * 100) + '%</b></div><div class="jar-t"><span>分到手 <b class="t-i">' + money(sum.shareFen) + '</b></span><span>投进去 <b class="t-o">' + money(sum.putFen) + '</b></span></div></div>';
   }
-  function loanCards(L) {
-    function card(t, l, cls, all) {
-      return l.length ? '<div class="card"><div class="c-h"><h2>' + t + '</h2><span class="tag ' + cls + '">' + l.length + ' 人 · ' + C.yuan(all) + '</span></div>' + l.map(function (p) {
-        var pc = p.base ? p.back / p.base : 0;
-        return '<button class="ow' + (cls === 'hot' ? ' me-o' : '') + '" data-act="who" data-arg="' + esc(p.who) + '"><span class="ps-h">' + A.who(p.who) + '<b>' + money(Math.abs(p.fen)) + '</b></span><span class="slot"><i style="width:' + pc * 100 + '%"></i></span><span class="sl-t"><span>' + (p.back ? '还了 ' + C.fmt(p.back) : '还没还过') + '</span><span>借了 ' + C.fmt(p.base) + '</span></span></button>';
-      }).join('') + '</div>' : '';
-    }
-    return card('欠我的', L.owed, 'ok', L.owedFen) + card('我欠的', L.owe, 'hot', L.oweFen) + (L.clear.length ? '<div class="card slim clr"><span class="tag ok">' + I.svg('check', 15, 2.6) + '两清</span>' + L.clear.map(function (p) { return '<button data-act="who" data-arg="' + esc(p.who) + '">' + A.who(p.who) + '</button>'; }).join('') + '</div>' : '');
-  }
   A.on('who', function (name) {
+    if (A.book().kind === 'loan') { window.Loan.person(name); return; }
     var l = A.records({ t: 'all' }).filter(function (r) { return String(r.who || '').trim() === name || (!r.who && name === '没写名字'); }).sort(C.byDateDesc), s = C.summary(l);
-    var gift = A.book().kind === 'gift';
-    A.sheet('<h3>' + A.who(name, 'lg') + '<small>' + l.length + ' 次来往</small></h3><div class="duo"><div><small>' + (gift ? '我送出' : '我给出去') + '</small><b>' + money(s.outFen) + '</b></div><div class="r"><small>' + (gift ? 'TA 送来' : 'TA 给我') + '</small><b>' + money(s.inFen) + '</b></div></div><div class="s-list">' + l.map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
+    A.sheet('<h3>' + A.who(name, 'lg') + '<small>' + l.length + ' 次来往</small></h3><div class="duo"><div><small>' + '我送出' + '</small><b>' + money(s.outFen) + '</b></div><div class="r"><small>' + 'TA 送来' + '</small><b>' + money(s.inFen) + '</b></div></div><div class="s-list">' + l.map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date); } }); }).join('') + '</div>', { tall: 1 });
   });
 
   /** 好久没存备份：提醒一句 */
@@ -160,10 +146,7 @@
   // =====================================================
   A.pages.stat = function (el) {
     var b = A.book(), k = b.kind, N = C.KINDS[k].dirs, g = st.range;
-    if (k === 'loan') {
-      el.innerHTML = '<header class="head">' + bar() + '<h1 class="h-t">统计</h1></header><div class="body"><div class="card empty">' + I.face(96, 'side') + '<b>借还不用统计</b><p>谁欠谁、欠多少，「明细」里按人算好了</p><button class="btn ink" data-act="page" data-arg="list">去看看</button></div></div>';
-      return;
-    }
+    if (k === 'loan') { window.Loan.stat(el); return; }
     var list = A.records(), sum = C.summary(list), n = C.rangeDays(g, A.today(), firstDate()), avg = function (f) { return money(n ? Math.round(f / n) : 0); };
     var H = '<header class="head">' + bar() + A.pager() + '</header><div class="body">';
     var order = k === 'invest' || k === 'biz' ? ['in', 'out'] : ['out', 'in'], daily = k === 'daily' || k === 'plain';
@@ -211,7 +194,7 @@
       s += '<rect x="' + (L + slot * i) + '" y="0" width="' + slot + '" height="' + (H - B) + '" fill="transparent" class="hit-b" data-act="bar" data-arg="' + x.k + '"/>';
     });
     var t = T[sel], name = t.k.length === 10 ? A.dayName(t.k) : t.k.length === 4 ? t.k + ' 年' : t.k.slice(0, 4) + ' 年 ' + Number(t.k.slice(5)) + ' 月';
-    return '<div class="ch-t"><span>' + name + '</span><b class="' + A.tone(kind, key, t[key]) + '">' + money(t[key]) + '</b>' + (t.k.length === 7 ? '<button data-act="month" data-arg="' + t.k + '">看这个月' + I.svg('right', 14) + '</button>' : '') + '</div>' +
+    return '<div class="ch-t"><span>' + name + '</span><b class="' + A.tone(kind, key, t[key]) + '">' + money(t[key]) + '</b>' + (t.k.length === 7 && kind !== 'loan' ? '<button data-act="month" data-arg="' + t.k + '">看这个月' + I.svg('right', 14) + '</button>' : '') + '</div>' +
       '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="柱状图，最多的是' + name + '">' + s + '</svg>';
   }
   function nice(x) { x = Math.max(x, 100); var p = Math.pow(10, Math.floor(Math.log(x) / Math.LN10)), m = x / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
@@ -220,20 +203,26 @@
   A.on('bar', function (k) { V.sel = k; A.refresh(); });
 
   // 五个颜色按名次排，色弱也分得开（相邻的都验过）；第六名往后合成「其他」
-  var PAL = ['#e5395f', '#3f86e0', '#f28c1e', '#8a5bd6', '#17a07c', '#dcc4c3'];
-  function rankCard(sum, N, b, order) {
-    var d = pickDir('rank', sum, order), total = sum[d + 'Fen'], R = C.rank(sum.cats[d], total), arcs = R.slice(0, 5).map(function (x) { return x.share; }), rest = 1 - arcs.reduce(function (a, x) { return a + x; }, 0);
-    if (R.length > 5 && rest > 0) arcs.push(rest);
-    var at = 0, r = 52, P = 2 * Math.PI * r, donut = '<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="分类占比">' + arcs.map(function (s, i) {
+  var PAL = ['#d92e5c', '#f59e1b', '#9a62dc', '#f48fb1', '#a0662c', '#e6d5d2'];
+  /** 环形图带图例。l：[[名字, 占多少], …]，从多到少 */
+  function donut(l) {
+    var arcs = l.slice(0, 5).map(function (x) { return x[1]; }), rest = 1 - arcs.reduce(function (a, x) { return a + x; }, 0), at = 0, r = 52, P = 2 * Math.PI * r;
+    if (l.length > 5 && rest > 0) arcs.push(rest); if (!l.length) return '';
+    return '<div class="dn"><svg class="donut" viewBox="0 0 140 140" role="img" aria-label="各占多少">' + arcs.map(function (s, i) {
       var len = Math.max(1, s * P - (arcs.length > 1 ? 2.4 : 0)), o = '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="' + PAL[i] + '" stroke-width="22" stroke-dasharray="' + len + ' ' + (P - len) + '" stroke-dashoffset="' + -at * P + '" transform="rotate(-90 70 70)"/>'; at += s; return o;
-    }).join('') + (R.length ? '<text x="70" y="68" text-anchor="middle" class="d1">' + esc(S.cat(b, d, R[0].id)[1]) + '</text><text x="70" y="88" text-anchor="middle" class="d2">' + pct(R[0].share) + '</text>' : '') + '</svg>';
+    }).join('') + '<text x="70" y="64" text-anchor="middle" class="d1">' + esc(l[0][0].slice(0, 5)) + '</text><text x="70" y="87" text-anchor="middle" class="d2">' + pct(l[0][1]) + '</text></svg><ul>' +
+      l.slice(0, 5).map(function (x, i) { return '<li><i style="background:' + PAL[i] + '"></i><span>' + esc(x[0]) + '</span><b>' + pct(x[1]) + '</b></li>'; }).join('') + (arcs.length > 5 ? '<li><i style="background:' + PAL[5] + '"></i><span>其他几样</span><b>' + pct(rest) + '</b></li>' : '') + '</ul></div>';
+  }
+  function rankCard(sum, N, b, order) {
+    var d = pickDir('rank', sum, order), total = sum[d + 'Fen'], R = C.rank(sum.cats[d], total);
+    var dn = donut(R.map(function (x) { return [S.cat(b, d, x.id)[1], x.share]; }));
     var rows = R.map(function (x, i) {
       var c = S.cat(b, d, x.id);
       return '<button class="row rk" data-act="cat" data-arg="' + d + '|' + esc(x.id) + '">' + A.bub(c[2]) + '<span class="r-m"><span class="rk-t"><span><b>' + esc(c[1]) + '</b><small>' + x.n + ' 笔 · ' + pct(x.share) + '</small></span><b class="' + A.tone(b.kind, d) + '">' + money(x.fen) + '</b></span>' +
         '<span class="track"><i style="width:' + Math.max(1.5, x.fen / R[0].fen * 100) + '%;background:' + PAL[Math.min(i, 5)] + '"></i></span></span></button>';
     });
     return '<div class="card"><div class="c-h"><h2>' + (d === 'out' && (b.kind === 'daily' || b.kind === 'plain') ? '钱花在哪' : '分类排行') + '</h2>' + A.seg('rank', d, dirs(d, N, order), 'sm') + '</div>' +
-      (R.length ? (R.length > 1 ? '<div class="dn">' + donut + '<ul>' + R.slice(0, 5).map(function (x, i) { return '<li><i style="background:' + PAL[i] + '"></i>' + esc(S.cat(b, d, x.id)[1]) + '<b>' + pct(x.share) + '</b></li>'; }).join('') + (arcs.length > 5 ? '<li><i style="background:' + PAL[5] + '"></i>其他几样<b>' + pct(rest) + '</b></li>' : '') + '</ul></div>' : '') + fold('rank', rows, 5, '类') : '<p class="hint mid">这一段没有</p>') + '</div>';
+      (R.length ? (R.length > 1 ? dn : '') + fold('rank', rows, 5, '类') : '<p class="hint mid">这一段没有</p>') + '</div>';
   }
   function pct(x) { return (x * 100 < 1 && x > 0 ? '不到 1' : Math.round(x * 100)) + '%'; }
   A.on('rank', function (d) { V.rank = d; A.refresh(); });
@@ -278,5 +267,6 @@
     $('qb').innerHTML = !q.trim() ? '<div class="empty">' + I.face(90, 'busy') + '<p>所有账本一起找</p></div>' : !l.length ? '<div class="empty">' + I.face(90) + '<p>没有这个</p></div>' :
       '<p class="hint">找到 ' + l.length + ' 笔，支出 ' + C.yuan(s.outFen) + '，收入 ' + C.yuan(s.inFen) + '</p><div class="card">' + l.slice(0, 200).map(function (r) { return A.row(r, { meta: function (x) { return A.dayName(x.date) + ' · ' + S.book(x.book).name; } }); }).join('') + '</div>';
   }
+  A.kit = { bar: bar, cell: cell, chart: chart, fold: fold, empty: empty, donut: donut, pal: PAL, backup: backupCard, face: catBtn };
   A.bookRows = bookRows; A.research = function () { if ($('q')) find($('q').value); };
 })();

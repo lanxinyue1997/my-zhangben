@@ -3,7 +3,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 'v5';
+  var VERSION = 'v6';
   var C = window.Core, S = window.Store, I = window.Icons, UI_KEY = 'yanji-ui-v1';
   var $ = function (id) { return document.getElementById(id); };
   var ui = {};
@@ -30,10 +30,13 @@
   function fill(kind, which, v) { return { up: 'o', down: 'i', 't-o': 'o', 't-i': 'i', 't-n': 'n' }[tone(kind, which, v)]; }
   function bub(icon, size) { return '<span class="bub" style="--t:' + I.tint(icon) + '">' + I.color(icon, size || 26) + '</span>'; }
   /** 一个人：带头像的椭圆标签。头像颜色跟着名字走，同一个人到哪儿都是同一个颜色 */
+  function hue(name) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 37 + name.charCodeAt(i) * 7) % 1009; return h % 6; }
   function who(name, cls) {
-    name = String(name || '没写名字').trim(); var h = 0; for (var i = 0; i < name.length; i++) h = (h * 37 + name.charCodeAt(i) * 7) % 1009;
-    return '<span class="who w' + h % 6 + (cls ? ' ' + cls : '') + '"><i>' + esc(name.slice(-1)) + '</i>' + esc(name) + '</span>';
+    name = String(name || '没写名字').trim();
+    return '<span class="who w' + hue(name) + (cls ? ' ' + cls : '') + '"><i>' + esc(name.slice(-1)) + '</i>' + esc(name) + '</span>';
   }
+  /** 只要头像那个圆 */
+  function av(name, cls) { name = String(name || '没写名字').trim(); return '<i class="av w' + hue(name) + (cls ? ' ' + cls : '') + '">' + esc(name.slice(-1)) + '</i>'; }
   function dayName(date) {
     var t = today(), n = C.daysBetween(date, t), head = (date.slice(0, 4) === t.slice(0, 4) ? '' : date.slice(0, 4) + '年') + Number(date.slice(5, 7)) + '月' + Number(date.slice(8)) + '日';
     return head + (n === 0 ? ' 今天' : n === 1 ? ' 昨天' : ' 周' + C.weekday(date));
@@ -44,9 +47,9 @@
     return '<span class="d-n"><b>' + Number(date.slice(8)) + '</b><span>' + (n === 0 ? '<em>今天</em>' : n === 1 ? '<em>昨天</em>' : '周' + C.weekday(date)) + '<small>' + (date.slice(0, 4) === t.slice(0, 4) ? '' : date.slice(0, 4) + '年') + Number(date.slice(5, 7)) + '月</small></span></span>';
   }
   /** 一笔账显示成什么：标题（title 是纯文字，head 是带标签的）、备注、钱 */
-  function view(r) {
+  function view(r, solo) {
     var b = S.book(r.book), k = b ? b.kind : 'daily', c = S.catOf(r), t = c[1], sub = [r.sub, r.note].filter(Boolean).join(' '), head = '<b>' + esc(t) + '</b>' + (r.sub ? '<span class="sb">' + esc(r.sub) + '</span>' : '');
-    if (k === 'loan') head = who(r.who) + '<b>' + ({ borrow: '借给我', repay: '我还了', lend: '借走', collect: '还给我' }[r.cat] || esc(t)) + '</b>';
+    if (k === 'loan') head = (solo ? '' : who(r.who)) + '<b>' + ({ borrow: '借给我', repay: '我还了', lend: '借走', collect: '还给我' }[r.cat] || esc(t)) + '</b>';
     else if (k === 'gift' && r.who) head = who(r.who) + '<b>' + esc(t) + '</b>';
     else if (k === 'invest' && r.who) head = '<b>' + esc(r.who) + '</b><span class="nt k">' + esc(t) + '</span>';
     if (k === 'loan') t = { borrow: '借了 ' + (r.who || '别人') + ' 的钱', repay: '还了 ' + (r.who || '别人') + ' 的钱', lend: (r.who || '别人') + ' 借了我的钱', collect: (r.who || '别人') + ' 还了我的钱' }[r.cat] || t;
@@ -55,8 +58,8 @@
     return { icon: c[2], title: t, head: head, note: r.note || '', sub: sub, sign: r.dir === 'in' ? '+' : '-', cls: tone(k, r.dir) };
   }
   function row(r, o) {
-    var v = view(r);
-    return '<button class="row" data-act="edit" data-arg="' + esc(r.id) + '">' + bub(v.icon) + (o && o.no ? '<span class="no n' + o.no + '">' + o.no + '</span>' : '') + '<span class="r-m"><span class="r-h">' + v.head + (v.note ? '<span class="nt">' + esc(v.note) + '</span>' : '') + '</span>' +
+    var v = view(r, o && o.solo);
+    return '<button class="row" data-act="edit" data-arg="' + esc(r.id) + '">' + (o && o.day ? '<span class="r-d"><b>' + Number(r.date.slice(8)) + '</b><small>周' + C.weekday(r.date) + '</small></span>' : bub(v.icon)) + (o && o.no ? '<span class="no n' + o.no + '">' + o.no + '</span>' : '') + '<span class="r-m"><span class="r-h">' + v.head + (v.note ? '<span class="nt">' + esc(v.note) + '</span>' : '') + '</span>' +
       (o && o.meta ? '<small>' + esc(o.meta(r)) + '</small>' : '') + '</span><span class="r-a ' + v.cls + '">' + v.sign + C.fmt(r.amountFen) + '</span></button>';
   }
   function seg(act, cur, items, cls) {
@@ -152,7 +155,7 @@
     pages[state.page]($('page-' + state.page)); if (A.calendar) A.calendar();
   }
   /** 一本一个颜色：换了账本，顶上和手机状态栏跟着变，不会记错本 */
-  var SKIN = { gift: '#ffbdb2', invest: '#b5ead2', loan: '#d9cbfb', biz: '#b9dffc', plain: '#ffdf9c' };
+  var SKIN = { gift: '#ffbdb2', invest: '#ffdf9c', loan: '#f9c3de', biz: '#dccffb', plain: '#ffd3ad' };
   function skin(k, e) { (e || document.body).dataset.kind = k; document.querySelector('meta[name=theme-color]').content = SKIN[k] || '#ffc2cf'; }
   on('page', go);
   on('add', function () { window.Entry.open(); });
@@ -196,7 +199,7 @@
 
   window.App = Object.assign(A, {
     VERSION: VERSION, $: $, esc: esc, on: on, run: run, state: state, ui: ui, saveUi: saveUi, pages: pages, today: today, book: book, setBook: setBook, records: records, defRange: defRange,
-    money: money, tone: tone, fill: fill, bub: bub, who: who, dayHead: dayHead, skin: skin, pressed: pressed, dayName: dayName, view: view, row: row, seg: seg, sheet: sheet, closeSheet: closeSheet, full: full, closeFull: closeFull, ask: ask,
+    money: money, tone: tone, fill: fill, bub: bub, who: who, av: av, dayHead: dayHead, skin: skin, pressed: pressed, dayName: dayName, view: view, row: row, seg: seg, sheet: sheet, closeSheet: closeSheet, full: full, closeFull: closeFull, ask: ask,
     toast: toast, hideToast: hideToast, guard: guard, go: go, refresh: refresh, start: start
   });
 })();

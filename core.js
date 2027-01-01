@@ -217,10 +217,10 @@
   function loans(list) {
     var m = {}, SIGN = { lend: 1, collect: -1, borrow: -1, repay: 1 };
     list.slice().sort(function (a, b) { return -byDateDesc(a, b); }).forEach(function (r) {
-      var k = String(r.who || '').trim() || '没写名字', p = m[k] || (m[k] = { who: k, fen: 0, n: 0, last: '', base: 0, back: 0 }), d = (SIGN[r.cat] || 0) * r.amountFen, was = p.fen;
+      var k = String(r.who || '').trim() || '没写名字', p = m[k] || (m[k] = { who: k, fen: 0, n: 0, last: '', since: '', base: 0, back: 0 }), d = (SIGN[r.cat] || 0) * r.amountFen, was = p.fen;
       p.fen += d; p.n++; if (r.date > p.last) p.last = r.date;
-      if (!p.fen) p.base = p.back = 0;
-      else if (!was || was > 0 !== p.fen > 0) { p.base = Math.abs(p.fen); p.back = 0; }
+      if (!p.fen) { p.base = p.back = 0; p.since = ''; }
+      else if (!was || was > 0 !== p.fen > 0) { p.base = Math.abs(p.fen); p.back = 0; p.since = r.date; }   // since：这一轮从哪天欠起
       else if (d > 0 === p.fen > 0) p.base += Math.abs(d); else p.back += Math.abs(d);
     });
     var all = Object.keys(m).map(function (k) { return m[k]; }), big = function (a, b) { return Math.abs(b.fen) - Math.abs(a.fen); };
