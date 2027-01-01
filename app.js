@@ -3,7 +3,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = 'v4';
+  var VERSION = 'v5';
   var C = window.Core, S = window.Store, I = window.Icons, UI_KEY = 'yanji-ui-v1';
   var $ = function (id) { return document.getElementById(id); };
   var ui = {};

@@ -20,3 +20,4 @@ test('太长的声音，在安静的地方切', () => {
   assert.deepStrictEqual(S.cuts(new Float32Array(900), r, 20), [[0, 900]]);
 });
 test('没出声认得出来；采样率能匀', () => { assert.ok(S.loud(new Float32Array(16000), 16000) < 0.001); assert.ok(S.loud(new Float32Array(16000).fill(0.2), 16000) > 0.1); const y = S.resample(new Float32Array(44100).fill(0.5), 44100, 16000); assert.strictEqual(y.length, 16000); assert.ok(Math.abs(y[8000] - 0.5) < 1e-6); });
+test('十三香不是 13 香；收摊、查账这些同音字', () => [['买十三香八块钱', '买十三香8块钱'], ['帮我扎扎账', '帮我查查账'], ['今天收他了', '今天收摊了'], ['收他三百', '收他300']].forEach(([a, b]) => assert.strictEqual(S.clean(a), b, a)));
